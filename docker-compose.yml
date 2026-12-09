@@ -1,0 +1,43 @@
+services:
+  shopping-db:
+    image: postgres:16-alpine
+    container_name: smartfamily-shopping-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${SHOPPING_DB_USER}
+      POSTGRES_PASSWORD: ${SHOPPING_DB_PASSWORD}
+      POSTGRES_DB: ${SHOPPING_DB_NAME}
+    volumes:
+      - shopping_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SHOPPING_DB_USER} -d ${SHOPPING_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartfamily-net
+
+  shopping-service:
+    build: ./services/shopping-service
+    container_name: smartfamily-shopping-service
+    restart: unless-stopped
+    ports:
+      - "8003:8000"
+    environment:
+      DB_HOST: shopping-db
+      DB_PORT: 5432
+      DB_USER: ${SHOPPING_DB_USER}
+      DB_PASSWORD: ${SHOPPING_DB_PASSWORD}
+      DB_NAME: ${SHOPPING_DB_NAME}
+    depends_on:
+      shopping-db:
+        condition: service_healthy
+    networks:
+      - smartfamily-net
+
+volumes:
+  shopping_db_data:
+
+networks:
+  smartfamily-net:
+    driver: bridge
