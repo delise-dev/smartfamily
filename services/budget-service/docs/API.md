@@ -21,7 +21,7 @@ Without headers, every request acts as the same test user. Send another `X-Famil
 
 | Method | Path | What it does |
 |--------|------|--------------|
-| GET | `/health` ✅ | liveness check |
+| GET | `/health` ✅ | `200` if the service and its database work, `503` if the database is unreachable |
 | GET | `/metrics` | Prometheus metrics |
 | POST | `/budgets` ✅ | create a budget |
 | GET | `/budgets` ✅ | list the family's budgets (`?active=true`: period includes today, `?active=false`: the others) |

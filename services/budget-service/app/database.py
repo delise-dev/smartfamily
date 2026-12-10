@@ -19,7 +19,11 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+# connect_timeout: if the database is unreachable, fail after 3 s instead of hanging
+# (matters most for /health, which must answer quickly).
+engine = create_engine(
+    settings.database_url, pool_pre_ping=True, connect_args={"connect_timeout": 3}
+)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
