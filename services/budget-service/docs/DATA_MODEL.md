@@ -1,6 +1,8 @@
 # Data model
 
-> A draft schema for the `budget_db` database. The tables don't exist yet.
+> `budgets`, `categories` and `expenses` exist (migration `0001`). `audit_log` and `planned_expenses` are still a draft.
+>
+> Deleting a budget deletes its categories and expenses (`ON DELETE CASCADE`). Deleting a category keeps its expenses and sets their `category_id` to null (`ON DELETE SET NULL`).
 
 ```
 budgets ──┬──< categories ──< expenses
@@ -20,7 +22,7 @@ budgets ──┬──< categories ──< expenses
 | period_start | DATE | |
 | period_end | DATE | not before `period_start` |
 | total_limit | NUMERIC(12,2) | greater than 0 |
-| currency | CHAR(3) | e.g. `UAH` |
+| currency | VARCHAR(3) | e.g. `UAH`; three capital letters, checked by the API |
 | version | INTEGER | for optimistic locking, starts at 1 |
 | created_by | UUID | `user_id` |
 | created_at, updated_at | TIMESTAMPTZ | |
@@ -32,7 +34,7 @@ budgets ──┬──< categories ──< expenses
 | id | UUID, PK | |
 | budget_id | UUID, FK → budgets | |
 | name | VARCHAR(100) | unique within a budget |
-| limit_amount | NUMERIC(12,2) | category limit |
+| limit_amount | NUMERIC(12,2) | category limit, greater than 0 |
 | version | INTEGER | |
 
 ## expenses
@@ -44,7 +46,7 @@ budgets ──┬──< categories ──< expenses
 | category_id | UUID, FK → categories, NULL | an expense may have no category |
 | user_id | UUID | who spent the money |
 | amount | NUMERIC(12,2) | greater than 0 |
-| description | VARCHAR(255) | |
+| description | VARCHAR(255), NULL | |
 | spent_at | TIMESTAMPTZ | when the money was spent |
 | version | INTEGER | |
 | created_at, updated_at | TIMESTAMPTZ | |

@@ -1,0 +1,65 @@
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm.exc import StaleDataError
+
+VERSION_CONFLICT_DETAIL = "The record was changed by someone else. Reload it and try again."
+
+
+class NotFoundError(Exception):
+    def __init__(self, entity: str):
+        self.entity = entity
+
+
+class VersionConflictError(Exception):
+    def __init__(self, current_version: int | None = None):
+        self.current_version = current_version
+
+
+class ConflictError(Exception):
+    """A business conflict other than a stale version, e.g. a duplicate name."""
+
+    def __init__(self, detail: str):
+        self.detail = detail
+
+
+class BusinessRuleError(Exception):
+    """Request data is well-formed but breaks a rule (answered with 422)."""
+
+    def __init__(self, detail: str):
+        self.detail = detail
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(NotFoundError)
+    async def not_found(_: Request, exc: NotFoundError):
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={"detail": f"{exc.entity} not found"},
+        )
+
+    @app.exception_handler(VersionConflictError)
+    async def version_conflict(_: Request, exc: VersionConflictError):
+        content = {"detail": VERSION_CONFLICT_DETAIL}
+        if exc.current_version is not None:
+            content["current_version"] = exc.current_version
+        return JSONResponse(status_code=status.HTTP_409_CONFLICT, content=content)
+
+    # Two requests passed the version check at the same moment: the database
+    # UPDATE ... WHERE version = <old> matched no row for the second one.
+    @app.exception_handler(StaleDataError)
+    async def stale_data(_: Request, __: StaleDataError):
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": VERSION_CONFLICT_DETAIL},
+        )
+
+    @app.exception_handler(ConflictError)
+    async def conflict(_: Request, exc: ConflictError):
+        return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": exc.detail})
+
+    @app.exception_handler(BusinessRuleError)
+    async def business_rule(_: Request, exc: BusinessRuleError):
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"detail": exc.detail},
+        )

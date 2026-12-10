@@ -1,25 +1,36 @@
 # API
 
-> A draft contract. Only `GET /health` is implemented so far. Once implemented, the source of truth will be Swagger UI: http://localhost:8002/docs
+> Implemented: `/health`, budgets and categories (marked ✅ below). The rest is a draft contract. For implemented endpoints the source of truth is Swagger UI: http://localhost:8002/docs
 
 Base URL: `http://localhost:8002` from outside, `http://budget-service:8000` from other containers.
 
-All endpoints except `/health` and `/metrics` require the header `Authorization: Bearer <JWT>`.
+All endpoints except `/health` and `/metrics` will require the header `Authorization: Bearer <JWT>`.
+
+### Authorization for now
+
+Until JWT is added (stage 4), the user comes from two optional headers:
+
+| Header | Default |
+|--------|---------|
+| `X-User-Id` | `00000000-0000-0000-0000-000000000001` |
+| `X-Family-Id` | `00000000-0000-0000-0000-0000000000f1` |
+
+Without headers, every request acts as the same test user. Send another `X-Family-Id` to check that families can't see each other's budgets. These headers will be removed when JWT arrives.
 
 ## Endpoints
 
 | Method | Path | What it does |
 |--------|------|--------------|
-| GET | `/health` | liveness check |
+| GET | `/health` ✅ | `200` if the service and its database work, `503` if the database is unreachable |
 | GET | `/metrics` | Prometheus metrics |
-| POST | `/budgets` | create a budget |
-| GET | `/budgets` | list the family's budgets (`?active=true` for the current one only) |
-| GET | `/budgets/{id}` | one budget with its categories |
-| PATCH | `/budgets/{id}` | update a budget (requires `version`) |
-| DELETE | `/budgets/{id}` | delete a budget |
-| POST | `/budgets/{id}/categories` | add a category with a limit |
-| PATCH | `/budgets/{id}/categories/{category_id}` | update a category (requires `version`) |
-| DELETE | `/budgets/{id}/categories/{category_id}` | delete a category |
+| POST | `/budgets` ✅ | create a budget |
+| GET | `/budgets` ✅ | list the family's budgets (`?active=true`: period includes today, `?active=false`: the others) |
+| GET | `/budgets/{id}` ✅ | one budget with its categories |
+| PATCH | `/budgets/{id}` ✅ | update a budget (requires `version`) |
+| DELETE | `/budgets/{id}` ✅ | delete a budget with its categories and expenses |
+| POST | `/budgets/{id}/categories` ✅ | add a category with a limit |
+| PATCH | `/budgets/{id}/categories/{category_id}` ✅ | update a category (requires `version`) |
+| DELETE | `/budgets/{id}/categories/{category_id}` ✅ | delete a category (its expenses stay, without a category) |
 | POST | `/budgets/{id}/expenses` | add an expense |
 | GET | `/budgets/{id}/expenses` | list expenses (filters `category_id`, `user_id`) |
 | PATCH | `/budgets/{id}/expenses/{expense_id}` | update an expense (requires `version`) |
@@ -46,7 +57,25 @@ All endpoints except `/health` and `/metrics` require the header `Authorization:
 
 `family_id` is not sent in the body; it is taken from the token.
 
-Response `201`: the same fields plus `id`, `family_id`, `version: 1`, `created_at`.
+`currency` is optional, default `UAH`. Money can be sent as a string or a number, with at most 2 decimal places. It is always returned as a string: `"30000.00"`.
+
+Response `201`: the same fields plus `id`, `family_id`, `version: 1`, `created_by`, `created_at`, `updated_at`.
+
+### Update a budget
+
+`PATCH /budgets/{id}`. Send `version` and only the fields to change:
+
+```json
+{ "version": 1, "total_limit": "32000.00" }
+```
+
+Response `200` with `version: 2`. If `version` is no longer current:
+
+```json
+{ "detail": "The record was changed by someone else. Reload it and try again.", "current_version": 2 }
+```
+
+Categories are updated the same way. Category names are unique within a budget (`409` otherwise).
 
 ### Add an expense
 
@@ -85,7 +114,7 @@ Response `201`: the same fields plus `id`, `family_id`, `version: 1`, `created_a
 | 401 | missing or invalid token |
 | 403 | the user's role doesn't allow the action |
 | 404 | not found (or belongs to another family) |
-| 409 | `version` is stale: someone else already changed the record |
-| 422 | invalid request data |
+| 409 | `version` is stale (someone else already changed the record), or a category name is taken |
+| 422 | invalid request data, e.g. `period_end` before `period_start`, `null` in a PATCH field |
 
 An expense over the limit is **not rejected**: the money is already spent and has to be recorded. Instead, a limit-exceeded event is published.
