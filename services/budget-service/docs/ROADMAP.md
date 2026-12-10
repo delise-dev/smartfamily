@@ -3,8 +3,8 @@
 ## Stages
 
 - [x] **0. Skeleton:** service folder, Dockerfile, `/health`, database in docker-compose, documentation
-- [ ] **1. Database:** SQLAlchemy, models, migrations (Alembic)
-- [ ] **2. Budgets and categories:** CRUD, version check (`409`)
+- [x] **1. Database:** SQLAlchemy, models, migrations (Alembic)
+- [x] **2. Budgets and categories:** CRUD, version check (`409`)
 - [ ] **3. Expenses:** CRUD, `/balance`, `/report`
 - [ ] **4. Authorization:** JWT validation, access to own family only
 - [ ] **5. Audit:** recording changes, `/audit`
@@ -13,7 +13,7 @@
 - [ ] **8. Tests** (pytest)
 - [ ] **9. If possible:** planned and recurring expenses
 
-Until stage 4 is done, `user_id` and `family_id` come from a test stub, so we don't have to wait for `user-service`.
+Until stage 4 is done, `user_id` and `family_id` come from a test stub (`app/auth.py`, the `X-User-Id` / `X-Family-Id` headers), so we don't have to wait for `user-service`.
 
 ## To agree with the team
 

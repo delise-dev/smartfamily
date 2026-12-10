@@ -1,6 +1,6 @@
 # Architecture
 
-> This is a design proposal: there is no code for it yet.
+> Stages 1–2 are implemented: database, budgets and categories. The rest is still a design.
 
 ## Place in the system
 
@@ -21,24 +21,30 @@ Client (Swagger UI / Telegram bot)
 - **Asynchronous (RabbitMQ):** the service announces new expenses and approaching limits. The user's request does not wait for the receivers.
 - **Database:** its own, `budget-db`. We never touch other services' databases and have no foreign keys to their tables.
 
-## Planned code layout
+## Code layout
 
 ```
 budget-service/
 ├── main.py              # app creation, router registration
 ├── app/
 │   ├── config.py        # settings from environment variables
-│   ├── database.py      # PostgreSQL connection
-│   ├── auth.py          # JWT validation
+│   ├── database.py      # PostgreSQL connection, session per request
+│   ├── auth.py          # current user (stub now, JWT in stage 4)
+│   ├── dependencies.py  # shared FastAPI dependencies (DbSession, User)
+│   ├── errors.py        # domain errors and their HTTP responses
 │   ├── models.py        # tables (SQLAlchemy)
 │   ├── schemas.py       # request and response formats (Pydantic)
-│   ├── routers/         # endpoints: budgets, categories, expenses, reports
-│   ├── services/        # business logic: balance, audit, limits
-│   └── events.py        # publishing events to RabbitMQ
-├── tests/
+│   ├── routers/         # endpoints: budgets, categories (expenses, reports later)
+│   ├── services/        # business logic (balance, audit, limits later)
+│   └── events.py        # (planned) publishing events to RabbitMQ
+├── migrations/          # Alembic migrations
+├── tests/               # (planned)
+├── alembic.ini
 ├── Dockerfile
 └── requirements.txt
 ```
+
+The code is synchronous (SQLAlchemy + psycopg 3, plain `def` endpoints). FastAPI runs such endpoints in a thread pool, so they don't block each other, and the code stays simpler than async.
 
 Routers only accept requests and return responses; calculations and rules live in `services/`.
 
@@ -53,7 +59,9 @@ Every family member can edit the budget, so we use optimistic locking:
 1. The client reads a record and gets its `version`, for example `3`.
 2. When changing it, the client sends `version: 3`.
 3. If the database still has `3`, the change is applied and the version becomes `4`.
-4. If someone else changed it first, we return `409 Conflict`. The client re-reads the record and tries again.
+4. If someone else changed it first, we return `409 Conflict` with `current_version`. The client re-reads the record and tries again.
+
+The check happens twice. The service compares the versions first, and SQLAlchemy's `version_id_col` adds `WHERE version = <old>` to the `UPDATE` itself. The second check catches two requests that pass the first one at the same moment: only one `UPDATE` matches a row, and the other gets `409` too.
 
 ### Audit log
 Every create, update and delete is written to `audit_log` in the same transaction as the change itself, so the log can never drift from the data.

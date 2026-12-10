@@ -1,0 +1,118 @@
+"""Request and response formats.
+
+Money is a Decimal with at most 2 decimal places. In JSON it is sent as a
+string ("450.50") so no precision is lost; numbers are accepted on input too.
+"""
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
+
+Money = Annotated[
+    Decimal,
+    Field(gt=0, max_digits=12, decimal_places=2, examples=["30000.00"]),
+    AfterValidator(lambda v: v.quantize(Decimal("0.01"))),
+]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Currency = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]
+Version = Annotated[
+    int,
+    Field(ge=1, description="The version you last read. A stale one is answered with 409."),
+]
+
+
+class PatchModel(BaseModel):
+    """Base for PATCH bodies: omitted fields stay unchanged, null is not allowed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def reject_nulls(self):
+        nulls = [name for name in self.model_fields_set if getattr(self, name) is None]
+        if nulls:
+            raise ValueError(f"these fields cannot be null: {', '.join(sorted(nulls))}")
+        return self
+
+    def changes(self) -> dict:
+        return self.model_dump(exclude_unset=True, exclude={"version"})
+
+
+# --- Categories -------------------------------------------------------------
+
+class CategoryCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name
+    limit_amount: Money
+
+
+class CategoryUpdate(PatchModel):
+    version: Version
+    name: Name | None = None
+    limit_amount: Money | None = None
+
+
+class CategoryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    budget_id: UUID
+    name: str
+    limit_amount: Decimal
+    version: int
+
+
+# --- Budgets ----------------------------------------------------------------
+
+class BudgetCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name
+    period_start: date
+    period_end: date
+    total_limit: Money
+    currency: Currency = "UAH"
+
+    @model_validator(mode="after")
+    def check_period(self):
+        if self.period_end < self.period_start:
+            raise ValueError("period_end must not be before period_start")
+        return self
+
+
+class BudgetUpdate(PatchModel):
+    version: Version
+    name: Name | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    total_limit: Money | None = None
+    currency: Currency | None = None
+
+
+class BudgetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    family_id: UUID
+    name: str
+    period_start: date
+    period_end: date
+    total_limit: Decimal
+    currency: str
+    version: int
+    created_by: UUID
+    created_at: datetime
+    updated_at: datetime
+
+
+class BudgetDetail(BudgetRead):
+    categories: list[CategoryRead]

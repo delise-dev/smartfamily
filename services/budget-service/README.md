@@ -2,7 +2,9 @@
 
 The family budget service of the SmartFamily project.
 
-> **Status:** only the skeleton is ready, `/health` works. Everything else in `docs/` describes what we plan to build.
+> **Status:** budgets and categories work (stages 1–2 of the [roadmap](docs/ROADMAP.md)). Expenses, balance, reports, JWT, audit and events are still planned.
+>
+> Until JWT is added, requests act as a test user. To act as another family, send the `X-Family-Id` header (any UUID); see [API.md](docs/API.md#authorization-for-now).
 
 ## Responsibilities
 
@@ -26,6 +28,8 @@ docker compose up --build budget-service
 
 If you already have a `.env`, add the `BUDGET_DB_*` variables from `.env.example` to it.
 
+Database migrations (Alembic) run automatically when the container starts.
+
 - Health check: http://localhost:8002/health
 - Swagger UI: http://localhost:8002/docs
 
@@ -38,6 +42,17 @@ If you already have a `.env`, add the `BUDGET_DB_*` variables from `.env.example
 | `BUDGET_DB_NAME`     | `DB_NAME`            | database name     |
 
 `DB_HOST` and `DB_PORT` are set directly in `docker-compose.yml`. JWT and RabbitMQ variables will be added together with the code that uses them.
+
+## Changing the database schema
+
+1. Change the models in `app/models.py`.
+2. Generate a migration (the containers must be running):
+   ```bash
+   docker compose exec budget-service alembic revision --autogenerate -m "add something"
+   ```
+   The file appears in `migrations/versions/` inside the container. Copy it out with `docker compose cp` (or write it by hand), and review it before committing.
+3. Rebuild: `docker compose up --build budget-service` applies it.
+4. `docker compose exec budget-service alembic check` must say "No new upgrade operations detected".
 
 ## Documentation
 
