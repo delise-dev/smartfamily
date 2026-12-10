@@ -3,9 +3,9 @@
 Money is a Decimal with at most 2 decimal places. In JSON it is sent as a
 string ("450.50") so no precision is lost; numbers are accepted on input too.
 """
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, ClassVar
 from uuid import UUID
 
 from pydantic import (
@@ -31,13 +31,22 @@ Version = Annotated[
 
 
 class PatchModel(BaseModel):
-    """Base for PATCH bodies: omitted fields stay unchanged, null is not allowed."""
+    """Base for PATCH bodies: omitted fields stay unchanged.
+
+    null is rejected, except for fields listed in nullable_fields, where null
+    means "clear this value".
+    """
 
     model_config = ConfigDict(extra="forbid")
+    nullable_fields: ClassVar[frozenset[str]] = frozenset()
 
     @model_validator(mode="after")
     def reject_nulls(self):
-        nulls = [name for name in self.model_fields_set if getattr(self, name) is None]
+        nulls = [
+            name
+            for name in self.model_fields_set - self.nullable_fields
+            if getattr(self, name) is None
+        ]
         if nulls:
             raise ValueError(f"these fields cannot be null: {', '.join(sorted(nulls))}")
         return self
@@ -116,3 +125,53 @@ class BudgetRead(BaseModel):
 
 class BudgetDetail(BudgetRead):
     categories: list[CategoryRead]
+
+
+# --- Expenses ---------------------------------------------------------------
+
+def _to_utc(value: datetime) -> datetime:
+    """Store and return times in UTC. A time without a timezone is taken as UTC."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+SpentAt = Annotated[datetime, AfterValidator(_to_utc)]
+
+
+class ExpenseCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount: Money
+    category_id: UUID | None = Field(None, description="Must be a category of this budget.")
+    description: Description | None = None
+    spent_at: SpentAt = Field(
+        default_factory=lambda: datetime.now(UTC),
+        description="When the money was spent. Default: now. Without a timezone, UTC is assumed.",
+    )
+
+
+class ExpenseUpdate(PatchModel):
+    nullable_fields = frozenset({"category_id", "description"})
+
+    version: Version
+    amount: Money | None = None
+    category_id: UUID | None = Field(None, description="null removes the category.")
+    description: Description | None = Field(None, description="null clears the description.")
+    spent_at: SpentAt | None = None
+
+
+class ExpenseRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    budget_id: UUID
+    category_id: UUID | None
+    user_id: UUID
+    amount: Decimal
+    description: str | None
+    spent_at: datetime
+    version: int
+    created_at: datetime
+    updated_at: datetime

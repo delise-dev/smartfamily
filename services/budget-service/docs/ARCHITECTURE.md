@@ -1,6 +1,6 @@
 # Architecture
 
-> Stages 1–2 are implemented: database, budgets and categories. The rest is still a design.
+> Implemented: database, budgets, categories and expenses. Balance, reports and the rest are still a design.
 
 ## Place in the system
 
@@ -34,7 +34,7 @@ budget-service/
 │   ├── errors.py        # domain errors and their HTTP responses
 │   ├── models.py        # tables (SQLAlchemy)
 │   ├── schemas.py       # request and response formats (Pydantic)
-│   ├── routers/         # endpoints: budgets, categories (expenses, reports later)
+│   ├── routers/         # endpoints: budgets, categories, expenses (reports later)
 │   ├── services/        # business logic (balance, audit, limits later)
 │   └── events.py        # (planned) publishing events to RabbitMQ
 ├── migrations/          # Alembic migrations

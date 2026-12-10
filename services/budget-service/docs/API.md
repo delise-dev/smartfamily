@@ -1,6 +1,6 @@
 # API
 
-> Implemented: `/health`, budgets and categories (marked ✅ below). The rest is a draft contract. For implemented endpoints the source of truth is Swagger UI: http://localhost:8002/docs
+> Implemented: `/health`, budgets, categories and expenses (marked ✅ below). The rest is a draft contract. For implemented endpoints the source of truth is Swagger UI: http://localhost:8002/docs
 
 Base URL: `http://localhost:8002` from outside, `http://budget-service:8000` from other containers.
 
@@ -31,10 +31,10 @@ Without headers, every request acts as the same test user. Send another `X-Famil
 | POST | `/budgets/{id}/categories` ✅ | add a category with a limit |
 | PATCH | `/budgets/{id}/categories/{category_id}` ✅ | update a category (requires `version`) |
 | DELETE | `/budgets/{id}/categories/{category_id}` ✅ | delete a category (its expenses stay, without a category) |
-| POST | `/budgets/{id}/expenses` | add an expense |
-| GET | `/budgets/{id}/expenses` | list expenses (filters `category_id`, `user_id`) |
-| PATCH | `/budgets/{id}/expenses/{expense_id}` | update an expense (requires `version`) |
-| DELETE | `/budgets/{id}/expenses/{expense_id}` | delete an expense |
+| POST | `/budgets/{id}/expenses` ✅ | add an expense |
+| GET | `/budgets/{id}/expenses` ✅ | list expenses, newest first (filters `category_id`, `user_id`; paging `limit` ≤ 500, default 100, and `offset`) |
+| PATCH | `/budgets/{id}/expenses/{expense_id}` ✅ | update an expense (requires `version`) |
+| DELETE | `/budgets/{id}/expenses/{expense_id}` ✅ | delete an expense |
 | GET | `/budgets/{id}/balance` | current balance |
 | GET | `/budgets/{id}/report` | breakdown by category and by member |
 | GET | `/budgets/{id}/audit` | change log |
@@ -90,7 +90,22 @@ Categories are updated the same way. Category names are unique within a budget (
 }
 ```
 
-`user_id` is taken from the token.
+`user_id` is taken from the token (for now, from the `X-User-Id` header).
+
+- Only `amount` is required.
+- `category_id` must be a category of the same budget (`422` otherwise); without it, the expense has no category.
+- `spent_at` defaults to now. A time without a timezone is taken as UTC, and times are always returned in UTC.
+- Any family member can edit or delete any expense of the family.
+
+### Update an expense
+
+`PATCH /budgets/{id}/expenses/{expense_id}`. As with budgets, send `version` and the fields to change. For expenses, `null` is allowed in two fields:
+
+```json
+{ "version": 2, "category_id": null, "description": null }
+```
+
+This removes the category and clears the description. `null` in `amount` or `spent_at` is a `422`.
 
 ### Balance (used by shopping-service)
 
@@ -115,6 +130,6 @@ Categories are updated the same way. Category names are unique within a budget (
 | 403 | the user's role doesn't allow the action |
 | 404 | not found (or belongs to another family) |
 | 409 | `version` is stale (someone else already changed the record), or a category name is taken |
-| 422 | invalid request data, e.g. `period_end` before `period_start`, `null` in a PATCH field |
+| 422 | invalid request data, e.g. `period_end` before `period_start`, `null` in a PATCH field that can't be empty, a category from another budget |
 
 An expense over the limit is **not rejected**: the money is already spent and has to be recorded. Instead, a limit-exceeded event is published.

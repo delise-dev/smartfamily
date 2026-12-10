@@ -5,7 +5,7 @@
 - [x] **0. Skeleton:** service folder, Dockerfile, `/health`, database in docker-compose, documentation
 - [x] **1. Database:** SQLAlchemy, models, migrations (Alembic)
 - [x] **2. Budgets and categories:** CRUD, version check (`409`)
-- [ ] **3. Expenses:** CRUD, `/balance`, `/report`
+- [ ] **3. Expenses:** CRUD ✅, `/balance`, `/report`
 - [ ] **4. Authorization:** JWT validation, access to own family only
 - [ ] **5. Audit:** recording changes, `/audit`
 - [ ] **6. Events:** publishing to RabbitMQ

@@ -78,8 +78,6 @@ class Category(Base):
 
 
 class Expense(TimestampMixin, Base):
-    """Table only for now; endpoints come in stage 3."""
-
     __tablename__ = "expenses"
     __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)
 

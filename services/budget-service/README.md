@@ -2,7 +2,7 @@
 
 The family budget service of the SmartFamily project.
 
-> **Status:** budgets and categories work (stages 1–2 of the [roadmap](docs/ROADMAP.md)). Expenses, balance, reports, JWT, audit and events are still planned.
+> **Status:** budgets, categories and expenses work (stages 1–2 and part of 3 of the [roadmap](docs/ROADMAP.md)). Balance, reports, JWT, audit and events are still planned.
 >
 > Until JWT is added, requests act as a test user. To act as another family, send the `X-Family-Id` header (any UUID); see [API.md](docs/API.md#authorization-for-now).
 

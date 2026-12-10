@@ -4,13 +4,14 @@ from sqlalchemy import text
 
 from app.database import engine
 from app.errors import register_exception_handlers
-from app.routers import budgets, categories
+from app.routers import budgets, categories, expenses
 
 app = FastAPI(title="SmartFamily Budget Service")
 
 register_exception_handlers(app)
 app.include_router(budgets.router)
 app.include_router(categories.router)
+app.include_router(expenses.router)
 
 
 def check_database() -> str:
