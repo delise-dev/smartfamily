@@ -10,7 +10,7 @@
 
 1. Склонируйте репозиторий:
    ```bash
-   git clone [https://github.com/delise-dev/smartfamily.git](https://github.com/delise-dev/smartfamily.git)
+   git clone https://github.com/delise-dev/smartfamily.git
    cd smartfamily
    ```
 2. Создайте локальный `.env` из шаблона:
