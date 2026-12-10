@@ -35,9 +35,27 @@ services:
     networks:
       - smartfamily-net
 
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: smartfamily-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartfamily-net
+
 volumes:
   shopping_db_data:
 
 networks:
   smartfamily-net:
     driver: bridge
+
