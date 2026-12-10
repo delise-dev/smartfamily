@@ -35,6 +35,42 @@ services:
     networks:
       - smartfamily-net
 
+  budget-db:
+    image: postgres:16-alpine
+    container_name: smartfamily-budget-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${BUDGET_DB_USER}
+      POSTGRES_PASSWORD: ${BUDGET_DB_PASSWORD}
+      POSTGRES_DB: ${BUDGET_DB_NAME}
+    volumes:
+      - budget_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${BUDGET_DB_USER} -d ${BUDGET_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartfamily-net
+
+  budget-service:
+    build: ./services/budget-service
+    container_name: smartfamily-budget-service
+    restart: unless-stopped
+    ports:
+      - "8002:8000"
+    environment:
+      DB_HOST: budget-db
+      DB_PORT: 5432
+      DB_USER: ${BUDGET_DB_USER}
+      DB_PASSWORD: ${BUDGET_DB_PASSWORD}
+      DB_NAME: ${BUDGET_DB_NAME}
+    depends_on:
+      budget-db:
+        condition: service_healthy
+    networks:
+      - smartfamily-net
+
   rabbitmq:
     image: rabbitmq:4-management
     container_name: smartfamily-rabbitmq
@@ -54,6 +90,7 @@ services:
 
 volumes:
   shopping_db_data:
+  budget_db_data:
 
 networks:
   smartfamily-net:
