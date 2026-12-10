@@ -1,6 +1,6 @@
 # API
 
-> Implemented: `/health`, budgets, categories and expenses (marked ✅ below). The rest is a draft contract. For implemented endpoints the source of truth is Swagger UI: http://localhost:8002/docs
+> Implemented: everything marked ✅ below. The rest is a draft contract. For implemented endpoints the source of truth is Swagger UI: http://localhost:8002/docs
 
 Base URL: `http://localhost:8002` from outside, `http://budget-service:8000` from other containers.
 
@@ -35,8 +35,8 @@ Without headers, every request acts as the same test user. Send another `X-Famil
 | GET | `/budgets/{id}/expenses` ✅ | list expenses, newest first (filters `category_id`, `user_id`; paging `limit` ≤ 500, default 100, and `offset`) |
 | PATCH | `/budgets/{id}/expenses/{expense_id}` ✅ | update an expense (requires `version`) |
 | DELETE | `/budgets/{id}/expenses/{expense_id}` ✅ | delete an expense |
-| GET | `/budgets/{id}/balance` | current balance |
-| GET | `/budgets/{id}/report` | breakdown by category and by member |
+| GET | `/budgets/{id}/balance` ✅ | current balance |
+| GET | `/budgets/{id}/report` ✅ | breakdown by category and by member |
 | GET | `/budgets/{id}/audit` | change log |
 
 ## Examples
@@ -121,6 +121,38 @@ This removes the category and clears the description. `null` in `amount` or `spe
   "used_percent": 81.7
 }
 ```
+
+Over the limit, `remaining` is negative and `used_percent` is above 100.
+
+### Report
+
+`GET /budgets/{id}/report`
+
+```json
+{
+  "budget_id": "3f9a1c2b-8e4d-4f6a-b7c1-2d5e9a0b4c33",
+  "name": "December 2026",
+  "period_start": "2026-12-01",
+  "period_end": "2026-12-31",
+  "currency": "UAH",
+  "total": { "...": "the same fields as /balance" },
+  "by_category": [
+    { "category_id": "…", "name": "Groceries", "limit_amount": "12000.00",
+      "spent": "450.50", "remaining": "11549.50", "used_percent": 3.8 },
+    { "category_id": "…", "name": "Transport", "limit_amount": "3000.00",
+      "spent": "3300.00", "remaining": "-300.00", "used_percent": 110.0 }
+  ],
+  "uncategorized_spent": "20.00",
+  "by_member": [
+    { "user_id": "…", "spent": "3650.50", "expense_count": 2, "share_percent": 96.8 },
+    { "user_id": "…", "spent": "120.00", "expense_count": 2, "share_percent": 3.2 }
+  ]
+}
+```
+
+- `by_category`: every category, including unused ones, sorted by name. Categories plus `uncategorized_spent` add up to `total.spent`.
+- `by_member`: only members with expenses, biggest spender first. `share_percent` is their share of everything spent.
+- Members are identified by `user_id` only; names live in user-service.
 
 ## Errors
 

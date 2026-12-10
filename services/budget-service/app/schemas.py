@@ -175,3 +175,44 @@ class ExpenseRead(BaseModel):
     version: int
     created_at: datetime
     updated_at: datetime
+
+
+# --- Balance and report -----------------------------------------------------
+
+class BalanceRead(BaseModel):
+    """remaining is negative when the limit is exceeded; used_percent can go over 100."""
+
+    budget_id: UUID
+    currency: str
+    total_limit: Decimal
+    spent: Decimal
+    remaining: Decimal
+    used_percent: float
+
+
+class CategoryReport(BaseModel):
+    category_id: UUID
+    name: str
+    limit_amount: Decimal
+    spent: Decimal
+    remaining: Decimal
+    used_percent: float
+
+
+class MemberReport(BaseModel):
+    user_id: UUID
+    spent: Decimal
+    expense_count: int
+    share_percent: float = Field(description="This member's share of everything spent in the budget.")
+
+
+class ReportRead(BaseModel):
+    budget_id: UUID
+    name: str
+    period_start: date
+    period_end: date
+    currency: str
+    total: BalanceRead
+    by_category: list[CategoryReport] = Field(description="All categories, including unused ones; by name.")
+    uncategorized_spent: Decimal = Field(description="Sum of expenses without a category.")
+    by_member: list[MemberReport] = Field(description="Members who have expenses; biggest spender first.")

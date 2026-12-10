@@ -1,6 +1,6 @@
 # Architecture
 
-> Implemented: database, budgets, categories and expenses. Balance, reports and the rest are still a design.
+> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3). JWT, audit, events and metrics are still a design.
 
 ## Place in the system
 
@@ -34,8 +34,8 @@ budget-service/
 │   ├── errors.py        # domain errors and their HTTP responses
 │   ├── models.py        # tables (SQLAlchemy)
 │   ├── schemas.py       # request and response formats (Pydantic)
-│   ├── routers/         # endpoints: budgets, categories, expenses (reports later)
-│   ├── services/        # business logic (balance, audit, limits later)
+│   ├── routers/         # endpoints: budgets, categories, expenses, reports
+│   ├── services/        # business logic (audit and limit warnings later)
 │   └── events.py        # (planned) publishing events to RabbitMQ
 ├── migrations/          # Alembic migrations
 ├── tests/               # (planned)
@@ -70,4 +70,4 @@ Every create, update and delete is written to `audit_log` in the same transactio
 Amounts are stored as `NUMERIC(12,2)` and handled as `Decimal` in Python. We don't use `float` because of rounding errors.
 
 ### Balance
-It isn't stored as a separate field but calculated from expenses: `total_limit − sum of expenses`. For the data volume of a university project this is fast enough.
+It isn't stored as a separate field but calculated from expenses: `total_limit − sum of expenses`. The sums are done by PostgreSQL (`SUM ... GROUP BY`), so only the totals travel to Python. For the data volume of a university project this is fast enough, and the balance can never drift from the expenses.
