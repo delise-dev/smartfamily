@@ -95,8 +95,34 @@ services:
     networks:
       - smartfamily-net
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: smartfamily-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - smartfamily-net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: smartfamily-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - smartfamily-net
+
 volumes:
   shopping_db_data:
+  grafana_data:
   budget_db_data:
 
 networks:
