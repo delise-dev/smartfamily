@@ -1,0 +1,15 @@
+# Loaded by Grafana at startup (mounted in docker-compose.yml).
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      # Same as scrape_interval in monitoring/prometheus.yml, so that
+      # $__rate_interval in dashboards always covers enough samples.
+      timeInterval: 15s

@@ -1,0 +1,15 @@
+# Loads every dashboard JSON from monitoring/grafana/dashboards/ into the
+# "SmartFamily" folder. To add a dashboard, put its JSON file there.
+apiVersion: 1
+
+providers:
+  - name: smartfamily
+    folder: SmartFamily
+    type: file
+    disableDeletion: true
+    # The files in the repository are the source of truth: changes made in the
+    # Grafana UI can't be saved. Export the JSON and commit it instead.
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards

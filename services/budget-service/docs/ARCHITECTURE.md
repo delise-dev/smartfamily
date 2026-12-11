@@ -95,7 +95,17 @@ Expenses announce themselves to RabbitMQ (`expense_added`, `budget_limit_warning
 | `budget_events_queue_size` | events waiting to be sent; growing means RabbitMQ is unreachable |
 | `budget_events_dropped_total{reason}` | events never sent (`queue_full`, `shutdown`) |
 
-`/health` and `/metrics` themselves are not counted. Counters restart at 0 with the container; Prometheus's `rate()` and `increase()` handle that.
+`/health` and `/metrics` themselves are not counted. Counters restart at 0 with the container; Prometheus's `rate()` and `increase()` handle that. The event counters are created at 0 for every event type and loss reason when the service starts, so graphs show 0 instead of "No data".
+
+**Grafana dashboard.** "Budget service", in the SmartFamily folder, shows these metrics in five rows: overview (status, requests per second, share of 5xx, p95 latency, expenses, events waiting), HTTP, budget activity, events and the process (memory, CPU). Grafana loads it on startup from files, so it's the same on every machine:
+
+| File | Purpose |
+|------|---------|
+| `monitoring/grafana/provisioning/datasources/prometheus.yml` | the Prometheus data source |
+| `monitoring/grafana/provisioning/dashboards/smartfamily.yml` | loads every JSON file in `monitoring/grafana/dashboards/` into the SmartFamily folder |
+| `monitoring/grafana/dashboards/budget-service.json` | the dashboard |
+
+Changes made in the Grafana UI can't be saved over the file. To change the dashboard, edit it in Grafana, use Export → "Export as JSON", replace `budget-service.json` with it and commit; Grafana picks up file changes within 30 s. Latency percentiles use the high-resolution histogram, which has no endpoint label; per endpoint, the dashboard shows the average, because the per-endpoint histogram has only three buckets (0.1 s, 0.5 s, 1 s).
 
 ### Money
 Amounts are stored as `NUMERIC(12,2)` and handled as `Decimal` in Python. We don't use `float` because of rounding errors.

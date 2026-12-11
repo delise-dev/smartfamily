@@ -46,6 +46,7 @@ Database migrations (Alembic) run automatically when the container starts.
 `DB_HOST`, `DB_PORT` and `RABBITMQ_HOST` are set directly in `docker-compose.yml`. Without `RABBITMQ_HOST`, events are switched off and the rest of the service works as usual. JWT variables will be added together with the code that uses them.
 
 - Metrics: http://localhost:8002/metrics (Prometheus scrapes them as the `budget-service` job)
+- Grafana dashboard: http://localhost:3000 → Dashboards → SmartFamily → **Budget service** (user and password from `.env`; start it with `docker compose up -d grafana`)
 - RabbitMQ management UI: http://localhost:15672 (user and password from `.env`)
 
 ## Tests
