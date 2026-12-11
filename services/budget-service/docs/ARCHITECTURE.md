@@ -1,6 +1,6 @@
 # Architecture
 
-> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log, events and metrics (stages 5–7). JWT is still a design.
+> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log, events and metrics (stages 5–7), tests (stage 8). JWT is still a design.
 
 ## Place in the system
 
@@ -39,7 +39,7 @@ budget-service/
 │   ├── events.py        # publishing events to RabbitMQ (background thread)
 │   └── metrics.py       # Prometheus metrics, /metrics
 ├── migrations/          # Alembic migrations
-├── tests/               # (planned)
+├── tests/               # pytest; see "Tests" in README.md
 ├── alembic.ini
 ├── Dockerfile
 └── requirements.txt

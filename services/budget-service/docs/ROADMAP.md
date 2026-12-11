@@ -10,7 +10,7 @@
 - [x] **5. Audit:** recording changes, `/audit`
 - [x] **6. Events:** publishing to RabbitMQ
 - [x] **7. Monitoring:** `/metrics` for Prometheus
-- [ ] **8. Tests** (pytest)
+- [x] **8. Tests** (pytest)
 - [ ] **9. If possible:** planned and recurring expenses
 
 Until stage 4 is done, `user_id` and `family_id` come from a test stub (`app/auth.py`, the `X-User-Id` / `X-Family-Id` headers), so we don't have to wait for `user-service`.

@@ -2,7 +2,7 @@
 
 The family budget service of the SmartFamily project.
 
-> **Status:** budgets, categories, expenses, balance, report, the audit log, RabbitMQ events and Prometheus metrics work (stages 1–3 and 5–7 of the [roadmap](docs/ROADMAP.md)). JWT is still planned.
+> **Status:** budgets, categories, expenses, balance, report, the audit log, RabbitMQ events and Prometheus metrics work (stages 1–3 and 5–7 of the [roadmap](docs/ROADMAP.md)), covered by pytest tests (stage 8). JWT is still planned.
 >
 > Until JWT is added, requests act as a test user. To act as another family, send the `X-Family-Id` header (any UUID); see [API.md](docs/API.md#authorization-for-now).
 
@@ -47,6 +47,31 @@ Database migrations (Alembic) run automatically when the container starts.
 
 - Metrics: http://localhost:8002/metrics (Prometheus scrapes them as the `budget-service` job)
 - RabbitMQ management UI: http://localhost:15672 (user and password from `.env`)
+
+## Tests
+
+The tests use a real PostgreSQL: the `budget-db` container, but a separate database, `<BUDGET_DB_NAME>_test`. It is dropped, re-created and migrated at the start of every run, so your development data is never touched, and the migrations are tested too. RabbitMQ is not needed: the tests check which events would be published.
+
+From the repository root:
+
+```bash
+docker compose up -d budget-db
+docker compose run --rm --no-deps -e PYTHONDONTWRITEBYTECODE=1 \
+  -v ./services/budget-service:/app budget-service \
+  sh -c "pip install -q -r requirements-dev.txt && pytest"
+```
+
+The `-v` mounts your current code, so you don't need to rebuild the image after changing a test. `PYTHONDONTWRITEBYTECODE=1` stops the container (which runs as root) from leaving root-owned `__pycache__` folders in your working copy. Test tools (`requirements-dev.txt`) are not part of the production image, so pip installs them in the throwaway container on every run.
+
+Useful variants: `pytest tests/test_events.py` (one file), `pytest -k audit` (by name), `pytest -x` (stop at the first failure).
+
+| File | What it covers |
+|------|----------------|
+| `test_budgets.py`, `test_categories.py`, `test_expenses.py` | CRUD, validation, `409` on a stale `version` (also two requests at once), other families get `404` |
+| `test_reports.py` | `/balance` and `/report` sums |
+| `test_audit.py` | what is logged and what isn't, history after deleting a budget |
+| `test_events.py` | which events are published, the 80% / 100% thresholds, simultaneous expenses |
+| `test_monitoring.py` | `/health` and `/metrics` |
 
 ## Changing the database schema
 
