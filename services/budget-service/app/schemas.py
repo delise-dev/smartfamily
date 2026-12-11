@@ -5,7 +5,7 @@ string ("450.50") so no precision is lost; numbers are accepted on input too.
 """
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Annotated, ClassVar
+from typing import Annotated, Any, ClassVar, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -216,3 +216,25 @@ class ReportRead(BaseModel):
     by_category: list[CategoryReport] = Field(description="All categories, including unused ones; by name.")
     uncategorized_spent: Decimal = Field(description="Sum of expenses without a category.")
     by_member: list[MemberReport] = Field(description="Members who have expenses; biggest spender first.")
+
+
+# --- Audit log --------------------------------------------------------------
+
+class FieldChange(BaseModel):
+    old: Any = Field(description="null on create")
+    new: Any = Field(description="null on delete")
+
+
+class AuditEntryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    budget_id: UUID
+    user_id: UUID = Field(description="Who made the change.")
+    action: Literal["create", "update", "delete"]
+    entity_type: Literal["budget", "category", "expense"]
+    entity_id: UUID
+    changes: dict[str, FieldChange] = Field(
+        description="Changed fields. On create and delete: every field."
+    )
+    created_at: datetime

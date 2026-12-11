@@ -1,6 +1,6 @@
 # Data model
 
-> `budgets`, `categories` and `expenses` exist (migration `0001`). `audit_log` and `planned_expenses` are still a draft.
+> `budgets`, `categories` and `expenses` exist (migration `0001`), `audit_log` too (migration `0002`). `planned_expenses` is still a draft.
 >
 > Deleting a budget deletes its categories and expenses (`ON DELETE CASCADE`). Deleting a category keeps its expenses and sets their `category_id` to null (`ON DELETE SET NULL`).
 
@@ -53,18 +53,30 @@ budgets ──┬──< categories ──< expenses
 
 ## audit_log
 
-Append-only: rows are never updated or deleted.
+Append-only: rows are never updated or deleted. Written in the same transaction as the change it describes.
 
 | Column | Type | Description |
 |--------|------|-------------|
-| id | BIGSERIAL, PK | |
+| id | BIGSERIAL, PK | also gives the order of changes |
+| family_id | UUID | the budget's family; lets that family read the history after the budget is deleted |
 | budget_id | UUID | no FK, so the history survives budget deletion |
 | user_id | UUID | who |
-| action | VARCHAR(20) | `create` / `update` / `delete` |
-| entity_type | VARCHAR(20) | `budget` / `category` / `expense` |
+| action | VARCHAR(20) | `create` / `update` / `delete` (checked by the database) |
+| entity_type | VARCHAR(20) | `budget` / `category` / `expense` (checked by the database) |
 | entity_id | UUID | |
-| changes | JSONB | old and new values |
-| created_at | TIMESTAMPTZ | when |
+| changes | JSONB | old and new values, see below |
+| created_at | TIMESTAMPTZ | when (the start of the transaction) |
+
+Index: `(budget_id, id)`, for `GET /budgets/{id}/audit`, newest first.
+
+`changes` has one entry per field: `{"field": {"old": …, "new": …}}`.
+- `create`: every field, `old` is `null`;
+- `update`: only the fields that changed;
+- `delete`: every field, `new` is `null`.
+
+Fields logged: budgets `name`, `period_start`, `period_end`, `total_limit`, `currency`; categories `name`, `limit_amount`; expenses `amount`, `category_id`, `description`, `spent_at`, `user_id`. Values are in the same format as the API (money as `"450.50"`, times in UTC).
+
+Changes made before migration `0002` were not logged.
 
 ## planned_expenses (if time allows)
 

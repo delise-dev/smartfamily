@@ -8,6 +8,7 @@ from app.auth import CurrentUser
 from app.errors import BusinessRuleError, NotFoundError, VersionConflictError
 from app.models import Budget, Category, Expense
 from app.schemas import BudgetCreate, BudgetUpdate
+from app.services import audit
 
 
 def check_version(record: Budget | Category | Expense, version: int) -> None:
@@ -46,6 +47,7 @@ def list_budgets(db: Session, user: CurrentUser, active: bool | None = None) -> 
 def create_budget(db: Session, user: CurrentUser, data: BudgetCreate) -> Budget:
     budget = Budget(**data.model_dump(), family_id=user.family_id, created_by=user.user_id)
     db.add(budget)
+    audit.log_create(db, user, budget)
     db.commit()
     return budget
 
@@ -53,11 +55,13 @@ def create_budget(db: Session, user: CurrentUser, data: BudgetCreate) -> Budget:
 def update_budget(db: Session, user: CurrentUser, budget_id: UUID, data: BudgetUpdate) -> Budget:
     budget = get_budget(db, user, budget_id)
     check_version(budget, data.version)
+    before = audit.snapshot(budget)
 
     for field, value in data.changes().items():
         setattr(budget, field, value)
     if budget.period_end < budget.period_start:
         raise BusinessRuleError("period_end must not be before period_start")
+    audit.log_update(db, user, budget, before)
 
     # Step 2 happens here: SQLAlchemy runs UPDATE ... WHERE version = <old>.
     # If someone committed in between, it raises StaleDataError -> 409.
@@ -68,5 +72,6 @@ def update_budget(db: Session, user: CurrentUser, budget_id: UUID, data: BudgetU
 def delete_budget(db: Session, user: CurrentUser, budget_id: UUID) -> None:
     """Deletes the budget with its categories and expenses (ON DELETE CASCADE)."""
     budget = get_budget(db, user, budget_id)
+    audit.log_delete(db, user, budget)
     db.delete(budget)
     db.commit()
