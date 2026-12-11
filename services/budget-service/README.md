@@ -65,6 +65,8 @@ The `-v` mounts your current code, so you don't need to rebuild the image after 
 
 Useful variants: `pytest tests/test_events.py` (one file), `pytest -k audit` (by name), `pytest -x` (stop at the first failure).
 
+**CI:** GitHub Actions runs the same tests, plus `alembic check` (models and migrations must match), on every pull request into `main` that changes `services/budget-service/`, and on `main` after a merge. The workflow is [`.github/workflows/budget-service.yml`](../../.github/workflows/budget-service.yml); results are in the PR's "Checks" and in the repository's Actions tab.
+
 | File | What it covers |
 |------|----------------|
 | `test_budgets.py`, `test_categories.py`, `test_expenses.py` | CRUD, validation, `409` on a stale `version` (also two requests at once), other families get `404` |

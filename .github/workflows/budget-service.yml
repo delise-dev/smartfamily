@@ -1,0 +1,77 @@
+# Tests for budget-service: runs on every PR into main that changes the service
+# (and on main after a merge). See "Tests" in services/budget-service/README.md.
+name: budget-service
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "services/budget-service/**"
+      - ".github/workflows/budget-service.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/budget-service/**"
+      - ".github/workflows/budget-service.yml"
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+# A new push to the same PR cancels the run that is still going.
+concurrency:
+  group: budget-service-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: services/budget-service
+
+    # The same PostgreSQL as budget-db in docker-compose.yml. These credentials
+    # exist only inside this throwaway CI container.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: budget_user
+          POSTGRES_PASSWORD: budget_pass
+          POSTGRES_DB: budget_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U budget_user -d budget_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USER: budget_user
+      DB_PASSWORD: budget_pass
+      DB_NAME: budget_db
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12" # as in the Dockerfile
+          cache: pip
+          cache-dependency-path: services/budget-service/requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Migrations match the models
+        run: |
+          alembic upgrade head
+          alembic check
+
+      - name: Tests
+        run: pytest
