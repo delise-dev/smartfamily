@@ -22,7 +22,7 @@ Without headers, every request acts as the same test user. Send another `X-Famil
 | Method | Path | What it does |
 |--------|------|--------------|
 | GET | `/health` ✅ | `200` if the service and its database work, `503` if the database is unreachable |
-| GET | `/metrics` | Prometheus metrics |
+| GET | `/metrics` ✅ | Prometheus metrics (not shown in Swagger UI; see [ARCHITECTURE.md](ARCHITECTURE.md#monitoring)) |
 | POST | `/budgets` ✅ | create a budget |
 | GET | `/budgets` ✅ | list the family's budgets (`?active=true`: period includes today, `?active=false`: the others) |
 | GET | `/budgets/{id}` ✅ | one budget with its categories |
@@ -190,4 +190,4 @@ Over the limit, `remaining` is negative and `used_percent` is above 100.
 | 409 | `version` is stale (someone else already changed the record), or a category name is taken |
 | 422 | invalid request data, e.g. `period_end` before `period_start`, `null` in a PATCH field that can't be empty, a category from another budget |
 
-An expense over the limit is **not rejected**: the money is already spent and has to be recorded. Instead, a limit-exceeded event is published.
+An expense over the limit is **not rejected**: the money is already spent and has to be recorded. Instead, a `budget_limit_exceeded` [event](EVENTS.md) is published.

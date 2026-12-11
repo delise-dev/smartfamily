@@ -8,8 +8,8 @@
 - [x] **3. Expenses:** CRUD, `/balance`, `/report`
 - [ ] **4. Authorization:** JWT validation, access to own family only
 - [x] **5. Audit:** recording changes, `/audit`
-- [ ] **6. Events:** publishing to RabbitMQ
-- [ ] **7. Monitoring:** `/metrics` for Prometheus
+- [x] **6. Events:** publishing to RabbitMQ
+- [x] **7. Monitoring:** `/metrics` for Prometheus
 - [ ] **8. Tests** (pytest)
 - [ ] **9. If possible:** planned and recurring expenses
 

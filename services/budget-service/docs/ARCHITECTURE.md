@@ -1,6 +1,6 @@
 # Architecture
 
-> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log (stage 5). JWT, events and metrics are still a design.
+> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log, events and metrics (stages 5–7). JWT is still a design.
 
 ## Place in the system
 
@@ -35,8 +35,9 @@ budget-service/
 │   ├── models.py        # tables (SQLAlchemy)
 │   ├── schemas.py       # request and response formats (Pydantic)
 │   ├── routers/         # endpoints: budgets, categories, expenses, reports, audit
-│   ├── services/        # business logic; audit.py writes the audit log (limit warnings later)
-│   └── events.py        # (planned) publishing events to RabbitMQ
+│   ├── services/        # business logic; audit.py: audit log, limits.py: limit warnings
+│   ├── events.py        # publishing events to RabbitMQ (background thread)
+│   └── metrics.py       # Prometheus metrics, /metrics
 ├── migrations/          # Alembic migrations
 ├── tests/               # (planned)
 ├── alembic.ini
@@ -71,6 +72,30 @@ The services call `audit.log_create` / `log_update` / `log_delete` (`app/service
 Database cascades are not logged row by row: deleting a budget writes one `delete budget` row, although its categories and expenses go too.
 
 The log has no foreign key to `budgets`, so a deleted budget's history stays readable, by its own family only (`family_id` is stored in every row).
+
+### Events
+Expenses announce themselves to RabbitMQ (`expense_added`, `budget_limit_warning`, `budget_limit_exceeded`; see [EVENTS.md](EVENTS.md)).
+
+- **Only after the commit.** An event never announces a change that was rolled back. The limit check runs inside the transaction, but the events it finds are published after `commit()`.
+- **The request doesn't wait for RabbitMQ.** `events.publish()` only puts the event in an in-memory queue. A background thread owns the RabbitMQ connection (pika's connections aren't thread-safe) and sends events in order. If RabbitMQ is down, the expense is still saved, and the thread retries until RabbitMQ is back (1 s, 2 s, 4 s … up to 30 s).
+- **At most once.** Events still in the queue when the container stops are lost after a 5-second grace period. A transactional outbox table would make this "at least once"; for this project it isn't needed yet.
+- **Limit crossings, not levels.** A warning is sent when spending *crosses* 80% of a limit, not on every expense above it. To keep two simultaneous expenses from both missing (or both sending) a crossing, adding or changing an expense locks the budget row (`SELECT ... FOR UPDATE`) until the commit, so expense changes of one budget run one after another.
+
+### Monitoring
+`/metrics` is scraped by Prometheus (job `budget-service` in `monitoring/prometheus.yml`, every 15 s).
+
+| Metric | What it shows |
+|--------|---------------|
+| `http_requests_total{handler, method, status}` | requests per endpoint (by route template, e.g. `/budgets/{budget_id}`) and status code |
+| `http_request_duration_seconds{handler, method}` | latency histogram |
+| `budget_expenses_added_total` | expenses recorded |
+| `budget_version_conflicts_total` | `409`s because of a stale `version` (optimistic locking at work) |
+| `budget_events_published_total{event}` | events accepted by RabbitMQ |
+| `budget_events_publish_errors_total` | failed attempts to send (they are retried) |
+| `budget_events_queue_size` | events waiting to be sent; growing means RabbitMQ is unreachable |
+| `budget_events_dropped_total{reason}` | events never sent (`queue_full`, `shutdown`) |
+
+`/health` and `/metrics` themselves are not counted. Counters restart at 0 with the container; Prometheus's `rate()` and `increase()` handle that.
 
 ### Money
 Amounts are stored as `NUMERIC(12,2)` and handled as `Decimal` in Python. We don't use `float` because of rounding errors.

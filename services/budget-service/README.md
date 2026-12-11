@@ -2,7 +2,7 @@
 
 The family budget service of the SmartFamily project.
 
-> **Status:** budgets, categories, expenses, balance, report and the audit log work (stages 1–3 and 5 of the [roadmap](docs/ROADMAP.md)). JWT, events and metrics are still planned.
+> **Status:** budgets, categories, expenses, balance, report, the audit log, RabbitMQ events and Prometheus metrics work (stages 1–3 and 5–7 of the [roadmap](docs/ROADMAP.md)). JWT is still planned.
 >
 > Until JWT is added, requests act as a test user. To act as another family, send the `X-Family-Id` header (any UUID); see [API.md](docs/API.md#authorization-for-now).
 
@@ -40,8 +40,13 @@ Database migrations (Alembic) run automatically when the container starts.
 | `BUDGET_DB_USER`     | `DB_USER`            | database user     |
 | `BUDGET_DB_PASSWORD` | `DB_PASSWORD`        | database password |
 | `BUDGET_DB_NAME`     | `DB_NAME`            | database name     |
+| `RABBITMQ_USER`      | `RABBITMQ_USER`      | RabbitMQ user (shared with the `rabbitmq` container) |
+| `RABBITMQ_PASS`      | `RABBITMQ_PASSWORD`  | RabbitMQ password |
 
-`DB_HOST` and `DB_PORT` are set directly in `docker-compose.yml`. JWT and RabbitMQ variables will be added together with the code that uses them.
+`DB_HOST`, `DB_PORT` and `RABBITMQ_HOST` are set directly in `docker-compose.yml`. Without `RABBITMQ_HOST`, events are switched off and the rest of the service works as usual. JWT variables will be added together with the code that uses them.
+
+- Metrics: http://localhost:8002/metrics (Prometheus scrapes them as the `budget-service` job)
+- RabbitMQ management UI: http://localhost:15672 (user and password from `.env`)
 
 ## Changing the database schema
 

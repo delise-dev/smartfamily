@@ -3,11 +3,13 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import events
 from app.auth import CurrentUser
 from app.errors import BusinessRuleError, NotFoundError
+from app.metrics import EXPENSES_ADDED
 from app.models import Budget, Category, Expense
 from app.schemas import ExpenseCreate, ExpenseUpdate
-from app.services import audit
+from app.services import audit, limits
 from app.services.budgets import check_version, get_budget
 
 
@@ -58,13 +60,30 @@ def list_expenses(
 
 
 def create_expense(db: Session, user: CurrentUser, budget_id: UUID, data: ExpenseCreate) -> Expense:
-    get_budget(db, user, budget_id)
+    budget = get_budget(db, user, budget_id)
     _check_category(db, budget_id, data.category_id)
+    limits.lock_budget(db, budget_id)
+    scopes = {None, data.category_id}
+    spent_before = limits.spent(db, budget_id, scopes)
 
     expense = Expense(budget_id=budget_id, user_id=user.user_id, **data.model_dump())
     db.add(expense)
     audit.log_create(db, user, expense)
+    limit_events = limits.crossings(db, budget, spent_before, limits.spent(db, budget_id, scopes))
     db.commit()
+
+    EXPENSES_ADDED.inc()
+    events.publish("expense_added", {
+        "family_id": budget.family_id,
+        "budget_id": budget.id,
+        "expense_id": expense.id,
+        "user_id": expense.user_id,
+        "category_id": expense.category_id,
+        "amount": expense.amount,
+        "currency": budget.currency,
+    })
+    for event, data in limit_events:
+        events.publish(event, data)
     return expense
 
 
@@ -79,10 +98,21 @@ def update_expense(
     if "category_id" in changes:
         _check_category(db, budget_id, changes["category_id"])
 
+    # A bigger amount or another category can push a limit over 80% / 100%.
+    limits.lock_budget(db, budget_id)
+    scopes = {None, expense.category_id, changes.get("category_id", expense.category_id)}
+    spent_before = limits.spent(db, budget_id, scopes)
+
     for field, value in changes.items():
         setattr(expense, field, value)
     audit.log_update(db, user, expense, before)
-    db.commit()  # UPDATE ... WHERE version = <old>; a race ends in 409
+    # Querying flushes the UPDATE ... WHERE version = <old>; a race ends in 409.
+    spent_after = limits.spent(db, budget_id, scopes)
+    limit_events = limits.crossings(db, db.get(Budget, budget_id), spent_before, spent_after)
+    db.commit()
+
+    for event, data in limit_events:
+        events.publish(event, data)
     return expense
 
 

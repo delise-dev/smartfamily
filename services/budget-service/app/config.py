@@ -11,6 +11,13 @@ class Settings(BaseSettings):
     db_password: str
     db_name: str
 
+    # RabbitMQ. Without RABBITMQ_HOST, events are disabled (see app/events.py).
+    rabbitmq_host: str | None = None
+    rabbitmq_port: int = 5672
+    rabbitmq_user: str = "guest"
+    rabbitmq_password: str = "guest"
+    events_exchange: str = "smartfamily.events"
+
     @property
     def database_url(self) -> URL:
         return URL.create(
