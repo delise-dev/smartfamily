@@ -45,6 +45,12 @@ EVENTS_DROPPED = Counter(
 PUBLISH_ERRORS = Counter(
     "budget_events_publish_errors_total", "Failed attempts to send an event (it is retried)."
 )
+# Create every label value at 0 up front, so graphs show 0 instead of "No data"
+# until the first event of a kind (or the first lost event) happens.
+for _event in ("expense_added", "budget_limit_warning", "budget_limit_exceeded"):
+    EVENTS_PUBLISHED.labels(_event)
+for _reason in ("queue_full", "shutdown"):
+    EVENTS_DROPPED.labels(_reason)
 
 QUEUE_SIZE = 10_000
 MAX_RETRY_PAUSE = 30  # seconds

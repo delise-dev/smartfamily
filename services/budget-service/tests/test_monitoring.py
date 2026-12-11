@@ -58,5 +58,14 @@ def test_health_and_metrics_are_not_counted(client):
     assert 'handler="/metrics"' not in text
 
 
+def test_event_metrics_exist_before_any_event(client):
+    text = client.get("/metrics").text
+
+    for line in ('budget_events_published_total{event="budget_limit_exceeded"}',
+                 'budget_events_dropped_total{reason="queue_full"}',
+                 'budget_events_dropped_total{reason="shutdown"}'):
+        assert line in text
+
+
 def test_metrics_endpoint_is_not_in_swagger(client):
     assert "/metrics" not in client.get("/openapi.json").json()["paths"]
