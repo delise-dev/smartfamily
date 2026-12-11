@@ -65,9 +65,15 @@ services:
       DB_USER: ${BUDGET_DB_USER}
       DB_PASSWORD: ${BUDGET_DB_PASSWORD}
       DB_NAME: ${BUDGET_DB_NAME}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASS}
     depends_on:
       budget-db:
         condition: service_healthy
+      # Only started, not awaited: events are retried until RabbitMQ is up.
+      rabbitmq:
+        condition: service_started
     healthcheck:
       # The image has no curl, so Python calls /health; a 503 makes urlopen fail.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]

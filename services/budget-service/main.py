@@ -1,14 +1,28 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.database import engine
 from app.errors import register_exception_handlers
+from app.events import publisher
+from app.metrics import setup_metrics
 from app.routers import audit, budgets, categories, expenses, reports
 
-app = FastAPI(title="SmartFamily Budget Service")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    publisher.start()  # background thread that sends events to RabbitMQ
+    yield
+    publisher.stop()  # sends what is left, for a few seconds
+
+
+app = FastAPI(title="SmartFamily Budget Service", lifespan=lifespan)
 
 register_exception_handlers(app)
+setup_metrics(app)
 app.include_router(budgets.router)
 app.include_router(categories.router)
 app.include_router(expenses.router)

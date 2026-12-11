@@ -1,10 +1,16 @@
 # RabbitMQ events
 
-> A proposal that still needs to be agreed with the authors of the other services. The publishing code isn't written yet.
+> Implemented in budget-service (stage 6). The format is still open to change: tell us what the other services need (see [ROADMAP.md](ROADMAP.md#to-agree-with-the-team)).
 
-One shared `topic` exchange, `smartfamily.events`. The routing key equals the event name. Messages are JSON.
+One shared `topic` exchange, `smartfamily.events` (durable). The routing key equals the event name. Messages are JSON, persistent, with `message_id` = `event_id` and `type` = the event name.
+
+To receive events, declare your own queue and bind it to the exchange, with the event name as the binding key (or `#` for all of them). budget-service declares only the exchange, so events published while no queue is bound are dropped by RabbitMQ.
+
+Delivery is **at most once**: if budget-service stops while events are still queued inside it, they can be lost. Use `event_id` to skip duplicates anyway.
 
 ## Common envelope
+
+`occurred_at` is in UTC. Money is a string with 2 decimal places, as in the API.
 
 ```json
 {
@@ -18,7 +24,7 @@ One shared `topic` exchange, `smartfamily.events`. The routing key equals the ev
 ## Published by budget-service
 
 ### `expense_added`
-After an expense is added.
+After an expense is added (not when one is changed). `category_id` can be `null`.
 
 ```json
 {
@@ -33,7 +39,7 @@ After an expense is added.
 ```
 
 ### `budget_limit_warning`
-When spending first reaches 80% of a limit, either the total limit or a category limit.
+When an added or changed expense makes spending reach 80% of a limit, either the total limit or a category limit. Sent once per crossing: further expenses above 80% don't repeat it. If spending later drops below 80% (an expense is deleted or reduced) and crosses again, it is sent again. Changing a limit itself sends nothing.
 
 ```json
 {
@@ -49,7 +55,9 @@ When spending first reaches 80% of a limit, either the total limit or a category
 `category_id: null` means the total limit.
 
 ### `budget_limit_exceeded`
-When spending goes over a limit. Same fields as `budget_limit_warning`.
+When spending goes over a limit (above 100%; exactly 100% is not over). Same fields and the same "once per crossing" rule as `budget_limit_warning`. If one expense jumps past both 80% and 100%, only `budget_limit_exceeded` is sent.
+
+One expense can produce several events: `expense_added`, then a crossing of the total limit and/or of its category's limit.
 
 ## Consumed by budget-service
 

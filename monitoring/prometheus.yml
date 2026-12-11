@@ -5,3 +5,7 @@ scrape_configs:
   - job_name: "prometheus"
     static_configs:
       - targets: ["localhost:9090"]
+  - job_name: "budget-service"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["budget-service:8000"]

@@ -2,6 +2,8 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm.exc import StaleDataError
 
+from app.metrics import VERSION_CONFLICTS
+
 VERSION_CONFLICT_DETAIL = "The record was changed by someone else. Reload it and try again."
 
 
@@ -39,6 +41,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(VersionConflictError)
     async def version_conflict(_: Request, exc: VersionConflictError):
+        VERSION_CONFLICTS.inc()
         content = {"detail": VERSION_CONFLICT_DETAIL}
         if exc.current_version is not None:
             content["current_version"] = exc.current_version
@@ -48,6 +51,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     # UPDATE ... WHERE version = <old> matched no row for the second one.
     @app.exception_handler(StaleDataError)
     async def stale_data(_: Request, __: StaleDataError):
+        VERSION_CONFLICTS.inc()
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
             content={"detail": VERSION_CONFLICT_DETAIL},
