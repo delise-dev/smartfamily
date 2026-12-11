@@ -7,7 +7,7 @@
 - [x] **2. Budgets and categories:** CRUD, version check (`409`)
 - [x] **3. Expenses:** CRUD, `/balance`, `/report`
 - [ ] **4. Authorization:** JWT validation, access to own family only
-- [ ] **5. Audit:** recording changes, `/audit`
+- [x] **5. Audit:** recording changes, `/audit`
 - [ ] **6. Events:** publishing to RabbitMQ
 - [ ] **7. Monitoring:** `/metrics` for Prometheus
 - [ ] **8. Tests** (pytest)

@@ -3,14 +3,17 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -95,3 +98,34 @@ class Expense(TimestampMixin, Base):
     version: Mapped[int] = mapped_column()
 
     __mapper_args__ = {"version_id_col": version, "eager_defaults": True}
+
+
+class AuditLog(Base):
+    """Who changed what, and when. Append-only: rows are never updated or deleted.
+
+    No foreign keys: the history must survive deleting the budget it describes.
+    family_id is stored so the history of a deleted budget is still visible to
+    its family only.
+    """
+
+    __tablename__ = "audit_log"
+    __table_args__ = (
+        CheckConstraint("action IN ('create', 'update', 'delete')", name="action_valid"),
+        CheckConstraint(
+            "entity_type IN ('budget', 'category', 'expense')", name="entity_type_valid"
+        ),
+        Index("ix_audit_log_budget_id_id", "budget_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    family_id: Mapped[uuid.UUID]
+    budget_id: Mapped[uuid.UUID]
+    user_id: Mapped[uuid.UUID]
+    action: Mapped[str] = mapped_column(String(20))
+    entity_type: Mapped[str] = mapped_column(String(20))
+    entity_id: Mapped[uuid.UUID]
+    # {"field": {"old": ..., "new": ...}}; see app/services/audit.py
+    changes: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

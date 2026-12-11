@@ -37,7 +37,7 @@ Without headers, every request acts as the same test user. Send another `X-Famil
 | DELETE | `/budgets/{id}/expenses/{expense_id}` ✅ | delete an expense |
 | GET | `/budgets/{id}/balance` ✅ | current balance |
 | GET | `/budgets/{id}/report` ✅ | breakdown by category and by member |
-| GET | `/budgets/{id}/audit` | change log |
+| GET | `/budgets/{id}/audit` ✅ | change log, newest first (paging `limit` ≤ 500, default 100, and `offset`); still readable after the budget is deleted |
 
 ## Examples
 
@@ -153,6 +153,32 @@ Over the limit, `remaining` is negative and `used_percent` is above 100.
 - `by_category`: every category, including unused ones, sorted by name. Categories plus `uncategorized_spent` add up to `total.spent`.
 - `by_member`: only members with expenses, biggest spender first. `share_percent` is their share of everything spent.
 - Members are identified by `user_id` only; names live in user-service.
+
+### Audit log
+
+`GET /budgets/{id}/audit`
+
+```json
+[
+  {
+    "id": 42,
+    "budget_id": "3f9a1c2b-8e4d-4f6a-b7c1-2d5e9a0b4c33",
+    "user_id": "00000000-0000-0000-0000-000000000001",
+    "action": "update",
+    "entity_type": "expense",
+    "entity_id": "c51e6a0d-2b7f-4e8a-9d3c-1f0e7b6a5d42",
+    "changes": {
+      "amount": { "old": "450.50", "new": "405.50" },
+      "category_id": { "old": "7b0c2f4e-1d7a-4c55-9a51-0f4b8c2d9e11", "new": null }
+    },
+    "created_at": "2026-12-11T09:15:02.481Z"
+  }
+]
+```
+
+- `action`: `create`, `update` or `delete`; `entity_type`: `budget`, `category` or `expense`.
+- `changes`: on `update`, only the fields that changed; on `create` and `delete`, every field (with `old` or `new` set to `null`). See [DATA_MODEL.md](DATA_MODEL.md#audit_log).
+- After a budget is deleted, its history can still be read by the same family. Other families get `404`.
 
 ## Errors
 

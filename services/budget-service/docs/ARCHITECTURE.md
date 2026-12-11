@@ -1,6 +1,6 @@
 # Architecture
 
-> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3). JWT, audit, events and metrics are still a design.
+> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log (stage 5). JWT, events and metrics are still a design.
 
 ## Place in the system
 
@@ -34,8 +34,8 @@ budget-service/
 │   ├── errors.py        # domain errors and their HTTP responses
 │   ├── models.py        # tables (SQLAlchemy)
 │   ├── schemas.py       # request and response formats (Pydantic)
-│   ├── routers/         # endpoints: budgets, categories, expenses, reports
-│   ├── services/        # business logic (audit and limit warnings later)
+│   ├── routers/         # endpoints: budgets, categories, expenses, reports, audit
+│   ├── services/        # business logic; audit.py writes the audit log (limit warnings later)
 │   └── events.py        # (planned) publishing events to RabbitMQ
 ├── migrations/          # Alembic migrations
 ├── tests/               # (planned)
@@ -64,7 +64,13 @@ Every family member can edit the budget, so we use optimistic locking:
 The check happens twice. The service compares the versions first, and SQLAlchemy's `version_id_col` adds `WHERE version = <old>` to the `UPDATE` itself. The second check catches two requests that pass the first one at the same moment: only one `UPDATE` matches a row, and the other gets `409` too.
 
 ### Audit log
-Every create, update and delete is written to `audit_log` in the same transaction as the change itself, so the log can never drift from the data.
+Every create, update and delete is written to `audit_log` in the same transaction as the change itself, so the log can never drift from the data. If the change fails (a stale `version`, a duplicate name, a broken rule), its audit row is rolled back with it.
+
+The services call `audit.log_create` / `log_update` / `log_delete` (`app/services/audit.py`) right before `commit()`. For an update, the service takes a `snapshot()` of the record before changing it, and only the fields whose value actually changed are logged. An update that changes nothing writes no row.
+
+Database cascades are not logged row by row: deleting a budget writes one `delete budget` row, although its categories and expenses go too.
+
+The log has no foreign key to `budgets`, so a deleted budget's history stays readable, by its own family only (`family_id` is stored in every row).
 
 ### Money
 Amounts are stored as `NUMERIC(12,2)` and handled as `Decimal` in Python. We don't use `float` because of rounding errors.

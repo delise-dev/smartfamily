@@ -7,6 +7,7 @@ from app.auth import CurrentUser
 from app.errors import BusinessRuleError, NotFoundError
 from app.models import Budget, Category, Expense
 from app.schemas import ExpenseCreate, ExpenseUpdate
+from app.services import audit
 from app.services.budgets import check_version, get_budget
 
 
@@ -62,6 +63,7 @@ def create_expense(db: Session, user: CurrentUser, budget_id: UUID, data: Expens
 
     expense = Expense(budget_id=budget_id, user_id=user.user_id, **data.model_dump())
     db.add(expense)
+    audit.log_create(db, user, expense)
     db.commit()
     return expense
 
@@ -71,6 +73,7 @@ def update_expense(
 ) -> Expense:
     expense = get_expense(db, user, budget_id, expense_id)
     check_version(expense, data.version)
+    before = audit.snapshot(expense)
 
     changes = data.changes()
     if "category_id" in changes:
@@ -78,11 +81,13 @@ def update_expense(
 
     for field, value in changes.items():
         setattr(expense, field, value)
+    audit.log_update(db, user, expense, before)
     db.commit()  # UPDATE ... WHERE version = <old>; a race ends in 409
     return expense
 
 
 def delete_expense(db: Session, user: CurrentUser, budget_id: UUID, expense_id: UUID) -> None:
     expense = get_expense(db, user, budget_id, expense_id)
+    audit.log_delete(db, user, expense)
     db.delete(expense)
     db.commit()
