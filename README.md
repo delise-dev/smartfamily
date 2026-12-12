@@ -47,6 +47,9 @@
    - *Важно по портам:* внутри контейнеров FastAPI везде может висеть на `8000`, но наружу пробрасываем разные порты (`8001:8000`, `8002:8000`, `8003:8000`). Если пробрасываете наружу порты Postgres — тоже берите разные (например, `5432`, `5433`, `5434`), чтобы Docker не ругался на конфликт.
 4. Все новые переменные окружения для вашей БД (типа `USER_DB_USER`, `BUDGET_DB_PASSWORD`) прописать у себя в `.env` и **обязательно продублировать с заглушками в `.env.example`**.
 
+## Архитектура системы
+
+```mermaid
 flowchart TB
     subgraph External["External Access"]
         CLIENT(["Clients / Telegram Bot<br/>HTTP REST API"])
@@ -114,8 +117,7 @@ flowchart TB
     class UDB,BDB,SDB db
     class RMQ broker
     class PROM,GRAF mon
-
----
+```
 
 ## 3. Работа с разными ветками (важно!)
 
