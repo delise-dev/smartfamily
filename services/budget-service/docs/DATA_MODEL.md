@@ -1,12 +1,13 @@
 # Data model
 
-> `budgets`, `categories` and `expenses` exist (migration `0001`), `audit_log` too (migration `0002`). `planned_expenses` is still a draft.
+> All tables exist: `budgets`, `categories` and `expenses` (migration `0001`), `audit_log` (`0002`), `planned_expenses` (`0003`).
 >
-> Deleting a budget deletes its categories and expenses (`ON DELETE CASCADE`). Deleting a category keeps its expenses and sets their `category_id` to null (`ON DELETE SET NULL`).
+> Deleting a budget deletes its categories, expenses and planned expenses (`ON DELETE CASCADE`). Deleting a category keeps its expenses and planned expenses and sets their `category_id` to null (`ON DELETE SET NULL`).
 
 ```
-budgets ──┬──< categories ──< expenses
-          ├──< expenses
+budgets ──┬──< categories ──< expenses, planned_expenses
+          ├──< expenses ──< planned_expenses (expense_id, when paid)
+          ├──< planned_expenses
           └──< audit_log
 ```
 
@@ -62,7 +63,7 @@ Append-only: rows are never updated or deleted. Written in the same transaction 
 | budget_id | UUID | no FK, so the history survives budget deletion |
 | user_id | UUID | who |
 | action | VARCHAR(20) | `create` / `update` / `delete` (checked by the database) |
-| entity_type | VARCHAR(20) | `budget` / `category` / `expense` (checked by the database) |
+| entity_type | VARCHAR(20) | `budget` / `category` / `expense` / `planned_expense` (checked by the database) |
 | entity_id | UUID | |
 | changes | JSONB | old and new values, see below |
 | created_at | TIMESTAMPTZ | when (the start of the transaction) |
@@ -74,18 +75,27 @@ Index: `(budget_id, id)`, for `GET /budgets/{id}/audit`, newest first.
 - `update`: only the fields that changed;
 - `delete`: every field, `new` is `null`.
 
-Fields logged: budgets `name`, `period_start`, `period_end`, `total_limit`, `currency`; categories `name`, `limit_amount`; expenses `amount`, `category_id`, `description`, `spent_at`, `user_id`. Values are in the same format as the API (money as `"450.50"`, times in UTC).
+Fields logged: budgets `name`, `period_start`, `period_end`, `total_limit`, `currency`; categories `name`, `limit_amount`; expenses `amount`, `category_id`, `description`, `spent_at`, `user_id`; planned expenses `description`, `amount`, `due_date`, `category_id`, `recurrence`, `status`, `expense_id`. Values are in the same format as the API (money as `"450.50"`, times in UTC).
 
 Changes made before migration `0002` were not logged.
 
-## planned_expenses (if time allows)
+## planned_expenses
+
+One row is one planned payment. A monthly one gets a new row for the next month when it is paid or skipped.
 
 | Column | Type | Description |
 |--------|------|-------------|
 | id | UUID, PK | |
-| budget_id | UUID, FK → budgets | |
-| category_id | UUID, FK → categories, NULL | |
-| amount | NUMERIC(12,2) | |
-| description | VARCHAR(255) | |
-| due_date | DATE | next payment date |
+| budget_id | UUID, FK → budgets | `ON DELETE CASCADE` |
+| category_id | UUID, FK → categories, NULL | `ON DELETE SET NULL` |
+| description | VARCHAR(255) | e.g. `Rent` |
+| amount | NUMERIC(12,2) | greater than 0 |
+| due_date | DATE | within the budget period (checked by the API) |
 | recurrence | VARCHAR(20) | `none` / `monthly` |
+| status | VARCHAR(20) | `planned` / `paid` / `skipped` |
+| expense_id | UUID, FK → expenses, NULL | the expense created when paid; `ON DELETE SET NULL` |
+| created_by | UUID | `user_id` |
+| version | INTEGER | optimistic locking |
+| created_at, updated_at | TIMESTAMPTZ | |
+
+Index on `(budget_id, due_date)` for the list, which is sorted by date.

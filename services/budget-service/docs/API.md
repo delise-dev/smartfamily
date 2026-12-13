@@ -37,6 +37,13 @@ Without headers, every request acts as the same test user. Send another `X-Famil
 | DELETE | `/budgets/{id}/expenses/{expense_id}` ✅ | delete an expense |
 | GET | `/budgets/{id}/balance` ✅ | current balance |
 | GET | `/budgets/{id}/report` ✅ | breakdown by category and by member |
+| POST | `/budgets/{id}/planned-expenses` ✅ | plan a future expense |
+| GET | `/budgets/{id}/planned-expenses` ✅ | list, soonest first (filters `status`, `category_id`) |
+| PATCH | `/budgets/{id}/planned-expenses/{planned_id}` ✅ | update (requires `version`; only while `planned`) |
+| DELETE | `/budgets/{id}/planned-expenses/{planned_id}` ✅ | delete (a paid one keeps its expense) |
+| POST | `/budgets/{id}/planned-expenses/{planned_id}/pay` ✅ | record it as a real expense |
+| POST | `/budgets/{id}/planned-expenses/{planned_id}/skip` ✅ | not needed this time |
+| POST | `/budgets/{id}/planned-expenses/carry-over` ✅ | continue another budget's monthly planned expenses here |
 | GET | `/budgets/{id}/audit` ✅ | change log, newest first (paging `limit` ≤ 500, default 100, and `offset`); still readable after the budget is deleted |
 
 ## Examples
@@ -118,11 +125,13 @@ This removes the category and clears the description. `null` in `amount` or `spe
   "total_limit": "30000.00",
   "spent": "24500.00",
   "remaining": "5500.00",
-  "used_percent": 81.7
+  "used_percent": 81.7,
+  "planned": "3000.00",
+  "remaining_after_planned": "2500.00"
 }
 ```
 
-Over the limit, `remaining` is negative and `used_percent` is above 100.
+Over the limit, `remaining` is negative and `used_percent` is above 100. `planned` is the sum of [planned expenses](#planned-expenses) not yet paid or skipped; they are not part of `spent`.
 
 ### Report
 
@@ -138,11 +147,12 @@ Over the limit, `remaining` is negative and `used_percent` is above 100.
   "total": { "...": "the same fields as /balance" },
   "by_category": [
     { "category_id": "…", "name": "Groceries", "limit_amount": "12000.00",
-      "spent": "450.50", "remaining": "11549.50", "used_percent": 3.8 },
+      "spent": "450.50", "remaining": "11549.50", "used_percent": 3.8, "planned": "0.00" },
     { "category_id": "…", "name": "Transport", "limit_amount": "3000.00",
-      "spent": "3300.00", "remaining": "-300.00", "used_percent": 110.0 }
+      "spent": "3300.00", "remaining": "-300.00", "used_percent": 110.0, "planned": "0.00" }
   ],
   "uncategorized_spent": "20.00",
+  "uncategorized_planned": "0.00",
   "by_member": [
     { "user_id": "…", "spent": "3650.50", "expense_count": 2, "share_percent": 96.8 },
     { "user_id": "…", "spent": "120.00", "expense_count": 2, "share_percent": 3.2 }
@@ -176,9 +186,48 @@ Over the limit, `remaining` is negative and `used_percent` is above 100.
 ]
 ```
 
-- `action`: `create`, `update` or `delete`; `entity_type`: `budget`, `category` or `expense`.
+- `action`: `create`, `update` or `delete`; `entity_type`: `budget`, `category`, `expense` or `planned_expense`.
 - `changes`: on `update`, only the fields that changed; on `create` and `delete`, every field (with `old` or `new` set to `null`). See [DATA_MODEL.md](DATA_MODEL.md#audit_log).
 - After a budget is deleted, its history can still be read by the same family. Other families get `404`.
+
+### Planned expenses
+
+Future expenses of a budget, e.g. rent or a planned purchase. Any family member can add, change, pay, skip or delete them; changes need `version` (`409` if stale) and are in the audit log.
+
+`POST /budgets/{id}/planned-expenses`
+
+```json
+{
+  "description": "Rent",
+  "amount": "8000.00",
+  "due_date": "2026-12-05",
+  "category_id": null,
+  "recurrence": "monthly"
+}
+```
+
+- `description`, `amount` and `due_date` are required. `due_date` must be within the budget period (`422` otherwise).
+- `recurrence`: `none` (default) or `monthly`.
+- The response adds `id`, `budget_id`, `status: "planned"`, `expense_id: null`, `created_by`, `version`, `created_at`, `updated_at`.
+- Only a `planned` one can be changed with PATCH; a `paid` or `skipped` one gets `409`. `null` is allowed only for `category_id`.
+
+**Pay:** `POST /budgets/{id}/planned-expenses/{planned_id}/pay`
+
+```json
+{ "version": 1, "amount": "8150.00", "spent_at": "2026-12-04T10:00:00Z" }
+```
+
+Only `version` is required; `amount` defaults to the planned amount and `spent_at` to now. This creates a normal expense (with the planned description and category, and the payer as `user_id`), so `expense_added` and limit events are published as usual. The planned expense becomes `paid` and links the expense in `expense_id`. Both happen together, or not at all. Response:
+
+```json
+{ "planned_expense": { "...": "status paid" }, "expense": { "...": "the new expense" }, "next": null }
+```
+
+**Skip:** `POST .../{planned_id}/skip` with `{ "version": 1 }` marks it `skipped` without an expense; `expense` in the response is `null`.
+
+**Monthly:** paying or skipping a `monthly` one also plans the same expense one month later (the 31st becomes the last day of a shorter month) and returns it in `next`, if that date is still within the budget period. Otherwise `next` is `null`.
+
+**Carry-over:** `POST /budgets/{id}/planned-expenses/carry-over` with `{ "from_budget_id": "<last month's budget>" }` continues that budget's monthly planned expenses in this one: each one (by description and category name) from its latest date to the first monthly date within this budget's period. The category is matched by name; with no such category here, it is `null`. Returns `201` with the ones added. Safe to call again: nothing is added twice.
 
 ## Errors
 

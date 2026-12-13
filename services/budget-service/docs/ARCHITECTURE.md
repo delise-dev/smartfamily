@@ -1,6 +1,6 @@
 # Architecture
 
-> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log, events and metrics (stages 5–7), tests (stage 8). JWT is still a design.
+> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log, events and metrics (stages 5–7), tests (stage 8), planned expenses (stage 9). JWT is still a design.
 
 ## Place in the system
 
@@ -34,8 +34,8 @@ budget-service/
 │   ├── errors.py        # domain errors and their HTTP responses
 │   ├── models.py        # tables (SQLAlchemy)
 │   ├── schemas.py       # request and response formats (Pydantic)
-│   ├── routers/         # endpoints: budgets, categories, expenses, reports, audit
-│   ├── services/        # business logic; audit.py: audit log, limits.py: limit warnings
+│   ├── routers/         # endpoints: budgets, categories, expenses, planned, reports, audit
+│   ├── services/        # business logic; audit.py: audit log, limits.py: limit warnings, planned.py: planned expenses
 │   ├── events.py        # publishing events to RabbitMQ (background thread)
 │   └── metrics.py       # Prometheus metrics, /metrics
 ├── migrations/          # Alembic migrations
