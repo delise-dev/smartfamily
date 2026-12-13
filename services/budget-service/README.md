@@ -2,7 +2,7 @@
 
 The family budget service of the SmartFamily project.
 
-> **Status:** budgets, categories, expenses, balance, report, the audit log, RabbitMQ events and Prometheus metrics work (stages 1–3 and 5–7 of the [roadmap](docs/ROADMAP.md)), covered by pytest tests (stage 8). JWT is still planned.
+> **Status:** budgets, categories, expenses, balance, report, the audit log, RabbitMQ events and Prometheus metrics work (stages 1–3 and 5–7 of the [roadmap](docs/ROADMAP.md)), covered by pytest tests (stage 8). Planned and monthly expenses work too (stage 9). JWT is still planned.
 >
 > Until JWT is added, requests act as a test user. To act as another family, send the `X-Family-Id` header (any UUID); see [API.md](docs/API.md#authorization-for-now).
 
@@ -13,7 +13,7 @@ The family budget service of the SmartFamily project.
 - the remaining balance and a breakdown by category and by member;
 - notifications when spending approaches a limit;
 - an audit log: who changed what, and when;
-- (if time allows) planned and recurring expenses.
+- planned and monthly expenses, which any family member can change, pay or skip.
 
 **Not responsible** for users and families (that is `user-service`) or for shopping lists (that is `shopping-service`). The service only knows their `user_id` and `family_id`.
 
@@ -72,6 +72,7 @@ Useful variants: `pytest tests/test_events.py` (one file), `pytest -k audit` (by
 |------|----------------|
 | `test_budgets.py`, `test_categories.py`, `test_expenses.py` | CRUD, validation, `409` on a stale `version` (also two requests at once), other families get `404` |
 | `test_reports.py` | `/balance` and `/report` sums |
+| `test_planned.py` | planned expenses: CRUD, pay and skip, monthly, carry-over, `409` on a stale `version` (also two payments at once), balance, audit |
 | `test_audit.py` | what is logged and what isn't, history after deleting a budget |
 | `test_events.py` | which events are published, the 80% / 100% thresholds, simultaneous expenses |
 | `test_monitoring.py` | `/health` and `/metrics` |

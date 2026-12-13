@@ -188,6 +188,8 @@ class BalanceRead(BaseModel):
     spent: Decimal
     remaining: Decimal
     used_percent: float
+    planned: Decimal = Field(description="Planned expenses not yet paid or skipped.")
+    remaining_after_planned: Decimal = Field(description="remaining minus planned.")
 
 
 class CategoryReport(BaseModel):
@@ -197,6 +199,7 @@ class CategoryReport(BaseModel):
     spent: Decimal
     remaining: Decimal
     used_percent: float
+    planned: Decimal = Field(description="Planned expenses of this category not yet paid or skipped.")
 
 
 class MemberReport(BaseModel):
@@ -215,6 +218,7 @@ class ReportRead(BaseModel):
     total: BalanceRead
     by_category: list[CategoryReport] = Field(description="All categories, including unused ones; by name.")
     uncategorized_spent: Decimal = Field(description="Sum of expenses without a category.")
+    uncategorized_planned: Decimal = Field(description="Planned expenses without a category.")
     by_member: list[MemberReport] = Field(description="Members who have expenses; biggest spender first.")
 
 
@@ -232,9 +236,83 @@ class AuditEntryRead(BaseModel):
     budget_id: UUID
     user_id: UUID = Field(description="Who made the change.")
     action: Literal["create", "update", "delete"]
-    entity_type: Literal["budget", "category", "expense"]
+    entity_type: Literal["budget", "category", "expense", "planned_expense"]
     entity_id: UUID
     changes: dict[str, FieldChange] = Field(
         description="Changed fields. On create and delete: every field."
     )
     created_at: datetime
+
+
+# --- Planned expenses -------------------------------------------------------
+
+Recurrence = Literal["none", "monthly"]
+
+
+class PlannedExpenseCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    description: Description = Field(examples=["Rent"])
+    amount: Money
+    due_date: date = Field(description="Must be within the budget period.")
+    category_id: UUID | None = Field(None, description="Must be a category of this budget.")
+    recurrence: Recurrence = Field(
+        "none", description="monthly: paying or skipping it plans the same expense a month later."
+    )
+
+
+class PlannedExpenseUpdate(PatchModel):
+    nullable_fields = frozenset({"category_id"})
+
+    version: Version
+    description: Description | None = None
+    amount: Money | None = None
+    due_date: date | None = None
+    category_id: UUID | None = Field(None, description="null removes the category.")
+    recurrence: Recurrence | None = None
+
+
+class PlannedExpenseRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    budget_id: UUID
+    category_id: UUID | None
+    description: str
+    amount: Decimal
+    due_date: date
+    recurrence: Recurrence
+    status: Literal["planned", "paid", "skipped"]
+    expense_id: UUID | None = Field(description="The expense created when it was paid.")
+    created_by: UUID
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class PlannedExpensePay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: Version
+    amount: Money | None = Field(None, description="The amount actually paid. Default: the planned amount.")
+    spent_at: SpentAt | None = Field(None, description="When it was paid. Default: now.")
+
+
+class PlannedExpenseSkip(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: Version
+
+
+class PlannedExpenseResult(BaseModel):
+    planned_expense: PlannedExpenseRead
+    expense: ExpenseRead | None = Field(description="The new expense; null when skipped.")
+    next: PlannedExpenseRead | None = Field(
+        description="Next month's planned expense, for a monthly one that still fits the budget period."
+    )
+
+
+class CarryOverRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    from_budget_id: UUID = Field(description="Usually last month's budget of the same family.")

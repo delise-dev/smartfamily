@@ -9,7 +9,7 @@ from app.database import engine
 from app.errors import register_exception_handlers
 from app.events import publisher
 from app.metrics import setup_metrics
-from app.routers import audit, budgets, categories, expenses, reports
+from app.routers import audit, budgets, categories, expenses, planned, reports
 
 
 @asynccontextmanager
@@ -26,6 +26,7 @@ setup_metrics(app)
 app.include_router(budgets.router)
 app.include_router(categories.router)
 app.include_router(expenses.router)
+app.include_router(planned.router)
 app.include_router(reports.router)
 app.include_router(audit.router)
 

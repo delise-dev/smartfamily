@@ -6,12 +6,12 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.auth import CurrentUser
 from app.errors import BusinessRuleError, NotFoundError, VersionConflictError
-from app.models import Budget, Category, Expense
+from app.models import Budget, Category, Expense, PlannedExpense
 from app.schemas import BudgetCreate, BudgetUpdate
 from app.services import audit
 
 
-def check_version(record: Budget | Category | Expense, version: int) -> None:
+def check_version(record: Budget | Category | Expense | PlannedExpense, version: int) -> None:
     """Optimistic locking, step 1: compare with the version the client read."""
     if record.version != version:
         raise VersionConflictError(current_version=record.version)

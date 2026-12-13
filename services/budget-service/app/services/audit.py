@@ -27,9 +27,9 @@ from sqlalchemy.orm import Session
 
 from app.auth import CurrentUser
 from app.errors import NotFoundError
-from app.models import AuditLog, Budget, Category, Expense
+from app.models import AuditLog, Budget, Category, Expense, PlannedExpense
 
-Entity = Budget | Category | Expense
+Entity = Budget | Category | Expense | PlannedExpense
 
 # The fields a user can see and change. id, version and timestamps are left out:
 # they are in the row itself or change on every update.
@@ -37,8 +37,16 @@ AUDITED_FIELDS: dict[type, tuple[str, ...]] = {
     Budget: ("name", "period_start", "period_end", "total_limit", "currency"),
     Category: ("name", "limit_amount"),
     Expense: ("amount", "category_id", "description", "spent_at", "user_id"),
+    PlannedExpense: (
+        "description", "amount", "due_date", "category_id", "recurrence", "status", "expense_id",
+    ),
 }
-ENTITY_TYPES: dict[type, str] = {Budget: "budget", Category: "category", Expense: "expense"}
+ENTITY_TYPES: dict[type, str] = {
+    Budget: "budget",
+    Category: "category",
+    Expense: "expense",
+    PlannedExpense: "planned_expense",
+}
 
 
 def _to_json(value: Any) -> Any:

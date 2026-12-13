@@ -20,6 +20,9 @@ from app.database import Base
 
 Money = Numeric(12, 2)
 
+RECURRENCES = ("none", "monthly")
+PLANNED_STATUSES = ("planned", "paid", "skipped")
+
 
 class TimestampMixin:
     created_at: Mapped[datetime] = mapped_column(
@@ -100,6 +103,38 @@ class Expense(TimestampMixin, Base):
     __mapper_args__ = {"version_id_col": version, "eager_defaults": True}
 
 
+class PlannedExpense(TimestampMixin, Base):
+    """A future expense: one row per payment. A monthly item creates the next
+    month's row when it is paid or skipped (see app/services/planned.py)."""
+
+    __tablename__ = "planned_expenses"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint(f"recurrence IN {RECURRENCES}", name="recurrence_valid"),
+        CheckConstraint(f"status IN {PLANNED_STATUSES}", name="status_valid"),
+        Index("ix_planned_expenses_budget_id_due_date", "budget_id", "due_date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    budget_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("budgets.id", ondelete="CASCADE"))
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL"), index=True
+    )
+    description: Mapped[str] = mapped_column(String(255))
+    amount: Mapped[Decimal] = mapped_column(Money)
+    due_date: Mapped[date]
+    recurrence: Mapped[str] = mapped_column(String(20), default="none")
+    status: Mapped[str] = mapped_column(String(20), default="planned")
+    # The expense created when it was paid. Kept as null if that expense is deleted.
+    expense_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("expenses.id", ondelete="SET NULL")
+    )
+    created_by: Mapped[uuid.UUID]
+    version: Mapped[int] = mapped_column()
+
+    __mapper_args__ = {"version_id_col": version, "eager_defaults": True}
+
+
 class AuditLog(Base):
     """Who changed what, and when. Append-only: rows are never updated or deleted.
 
@@ -112,7 +147,8 @@ class AuditLog(Base):
     __table_args__ = (
         CheckConstraint("action IN ('create', 'update', 'delete')", name="action_valid"),
         CheckConstraint(
-            "entity_type IN ('budget', 'category', 'expense')", name="entity_type_valid"
+            "entity_type IN ('budget', 'category', 'expense', 'planned_expense')",
+            name="entity_type_valid",
         ),
         Index("ix_audit_log_budget_id_id", "budget_id", "id"),
     )

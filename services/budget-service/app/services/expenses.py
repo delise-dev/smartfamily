@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from uuid import UUID
 
 from sqlalchemy import select
@@ -13,8 +14,8 @@ from app.services import audit, limits
 from app.services.budgets import check_version, get_budget
 
 
-def _check_category(db: Session, budget_id: UUID, category_id: UUID | None) -> None:
-    """An expense can only use a category of its own budget."""
+def check_category(db: Session, budget_id: UUID, category_id: UUID | None) -> None:
+    """An expense (or a planned one) can only use a category of its own budget."""
     if category_id is None:
         return
     found = db.scalar(
@@ -59,31 +60,47 @@ def list_expenses(
     return list(db.scalars(stmt))
 
 
-def create_expense(db: Session, user: CurrentUser, budget_id: UUID, data: ExpenseCreate) -> Expense:
-    budget = get_budget(db, user, budget_id)
-    _check_category(db, budget_id, data.category_id)
-    limits.lock_budget(db, budget_id)
-    scopes = {None, data.category_id}
-    spent_before = limits.spent(db, budget_id, scopes)
+def add_expense(
+    db: Session, user: CurrentUser, budget: Budget, data: ExpenseCreate
+) -> tuple[Expense, Callable[[], None]]:
+    """Adds an expense to the session, with its audit row, but doesn't commit.
 
-    expense = Expense(budget_id=budget_id, user_id=user.user_id, **data.model_dump())
+    Returns the expense and a function to call after the caller's db.commit():
+    it counts the metric and publishes expense_added and any limit events.
+    Used by create_expense() and by paying a planned expense.
+    """
+    check_category(db, budget.id, data.category_id)
+    limits.lock_budget(db, budget.id)
+    scopes = {None, data.category_id}
+    spent_before = limits.spent(db, budget.id, scopes)
+
+    expense = Expense(budget_id=budget.id, user_id=user.user_id, **data.model_dump())
     db.add(expense)
     audit.log_create(db, user, expense)
-    limit_events = limits.crossings(db, budget, spent_before, limits.spent(db, budget_id, scopes))
-    db.commit()
+    limit_events = limits.crossings(db, budget, spent_before, limits.spent(db, budget.id, scopes))
 
-    EXPENSES_ADDED.inc()
-    events.publish("expense_added", {
-        "family_id": budget.family_id,
-        "budget_id": budget.id,
-        "expense_id": expense.id,
-        "user_id": expense.user_id,
-        "category_id": expense.category_id,
-        "amount": expense.amount,
-        "currency": budget.currency,
-    })
-    for event, data in limit_events:
-        events.publish(event, data)
+    def after_commit() -> None:
+        EXPENSES_ADDED.inc()
+        events.publish("expense_added", {
+            "family_id": budget.family_id,
+            "budget_id": budget.id,
+            "expense_id": expense.id,
+            "user_id": expense.user_id,
+            "category_id": expense.category_id,
+            "amount": expense.amount,
+            "currency": budget.currency,
+        })
+        for event, event_data in limit_events:
+            events.publish(event, event_data)
+
+    return expense, after_commit
+
+
+def create_expense(db: Session, user: CurrentUser, budget_id: UUID, data: ExpenseCreate) -> Expense:
+    budget = get_budget(db, user, budget_id)
+    expense, after_commit = add_expense(db, user, budget, data)
+    db.commit()
+    after_commit()
     return expense
 
 
@@ -96,7 +113,7 @@ def update_expense(
 
     changes = data.changes()
     if "category_id" in changes:
-        _check_category(db, budget_id, changes["category_id"])
+        check_category(db, budget_id, changes["category_id"])
 
     # A bigger amount or another category can push a limit over 80% / 100%.
     limits.lock_budget(db, budget_id)

@@ -16,6 +16,8 @@ def test_balance_of_empty_budget(client, make_budget):
         "spent": "0.00",
         "remaining": "1000.00",
         "used_percent": 0.0,
+        "planned": "0.00",
+        "remaining_after_planned": "1000.00",
     }
 
 
@@ -55,11 +57,11 @@ def test_report(client, make_budget, make_category, make_expense):
     assert report["total"]["spent"] == "500.00"
     assert report["by_category"] == [
         {"category_id": food["id"], "name": "Food", "limit_amount": "500.00",
-         "spent": "300.00", "remaining": "200.00", "used_percent": 60.0},
+         "spent": "300.00", "remaining": "200.00", "used_percent": 60.0, "planned": "0.00"},
         {"category_id": transport["id"], "name": "Transport", "limit_amount": "100.00",
-         "spent": "120.00", "remaining": "-20.00", "used_percent": 120.0},
+         "spent": "120.00", "remaining": "-20.00", "used_percent": 120.0, "planned": "0.00"},
         {"category_id": unused["id"], "name": "Unused", "limit_amount": "50.00",
-         "spent": "0.00", "remaining": "50.00", "used_percent": 0.0},
+         "spent": "0.00", "remaining": "50.00", "used_percent": 0.0, "planned": "0.00"},
     ]
     assert report["uncategorized_spent"] == "80.00"
     # Categories plus uncategorized add up to the total.
