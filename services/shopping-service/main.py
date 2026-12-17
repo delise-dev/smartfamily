@@ -1,14 +1,20 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Optional
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session, joinedload
 
+import events
+import metrics
 import models
 import schemas
 from database import Base, engine, get_db
+
+from fastapi import Depends, FastAPI, HTTPException, Query, status
+from sqlalchemy import func, text
 
 
 @asynccontextmanager
@@ -18,6 +24,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="SmartFamily Shopping Service", lifespan=lifespan)
+metrics.setup_metrics(app)
 
 
 @app.get("/health")
@@ -93,6 +100,8 @@ def update_item(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
 
+    was_purchased = item.is_purchased
+
     update_data = payload.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(item, field, value)
@@ -104,6 +113,27 @@ def update_item(item_id: int, payload: schemas.ItemUpdate, db: Session = Depends
 
     db.commit()
     db.refresh(item)
+
+    if not was_purchased and item.is_purchased:
+        shopping_list = db.get(models.ShoppingList, item.list_id)
+        unit_price = Decimal(str(item.price))
+        total_amount = unit_price * item.quantity
+
+        metrics.ITEMS_PURCHASED.inc()
+        events.publish_event(
+            "item_purchased",
+            {
+                "item_id": item.id,
+                "list_id": item.list_id,
+                "family_id": shopping_list.family_id if shopping_list else None,
+                "name": item.name,
+                "quantity": item.quantity,
+                "unit_price": unit_price,
+                "total_amount": total_amount,
+                "purchased_at": item.purchased_at,
+            },
+        )
+
     return item
 
 
@@ -114,3 +144,67 @@ def delete_item(item_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Item not found")
     db.delete(item)
     db.commit()
+
+# --- Предложения товаров (по истории покупок и бюджету) ---
+
+@app.get("/suggestions", response_model=list[schemas.SuggestionResponse])
+def get_suggestions(
+    family_id: int,
+    max_price: Optional[float] = Query(default=None, ge=0.0),
+    limit: int = Query(default=5, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    # 1. Находим названия товаров, которые уже в активных списках (ещё не куплены)
+    active_rows = (
+        db.query(func.lower(models.ShoppingItem.name))
+        .join(models.ShoppingList, models.ShoppingItem.list_id == models.ShoppingList.id)
+        .filter(
+            models.ShoppingList.family_id == family_id,
+            models.ShoppingItem.is_purchased.is_(False),
+        )
+        .all()
+    )
+    active_names = [row[0] for row in active_rows]
+
+    # 2. Собираем статистику по уже купленным товарам семьи
+    query = (
+        db.query(
+            func.min(models.ShoppingItem.name).label("name"),
+            func.count(models.ShoppingItem.id).label("purchase_count"),
+            func.avg(models.ShoppingItem.price).label("avg_price"),
+            func.max(models.ShoppingItem.purchased_at).label("last_purchased_at"),
+        )
+        .join(models.ShoppingList, models.ShoppingItem.list_id == models.ShoppingList.id)
+        .filter(
+            models.ShoppingList.family_id == family_id,
+            models.ShoppingItem.is_purchased.is_(True),
+        )
+    )
+
+    if active_names:
+        query = query.filter(func.lower(models.ShoppingItem.name).notin_(active_names))
+
+    query = query.group_by(func.lower(models.ShoppingItem.name))
+
+    # 3. Фильтр по бюджету (если указана максимальная цена)
+    if max_price is not None:
+        query = query.having(func.avg(models.ShoppingItem.price) <= max_price)
+
+    rows = (
+        query.order_by(
+            func.count(models.ShoppingItem.id).desc(),
+            func.max(models.ShoppingItem.purchased_at).desc(),
+        )
+        .limit(limit)
+        .all()
+    )
+
+    return [
+        schemas.SuggestionResponse(
+            name=row.name,
+            purchase_count=row.purchase_count,
+            avg_price=round(float(row.avg_price or 0), 2),
+            last_purchased_at=row.last_purchased_at,
+        )
+        for row in rows
+    ]

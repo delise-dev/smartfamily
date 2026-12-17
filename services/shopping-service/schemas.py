@@ -41,3 +41,9 @@ class ListResponse(BaseModel):
     title: str
     created_at: datetime
     items: list[ItemResponse] = []
+
+class SuggestionResponse(BaseModel):
+    name: str
+    purchase_count: int
+    avg_price: float
+    last_purchased_at: Optional[datetime] = None

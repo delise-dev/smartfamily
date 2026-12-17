@@ -29,12 +29,23 @@ services:
       DB_USER: ${SHOPPING_DB_USER}
       DB_PASSWORD: ${SHOPPING_DB_PASSWORD}
       DB_NAME: ${SHOPPING_DB_NAME}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASS}
     depends_on:
       shopping-db:
         condition: service_healthy
+      rabbitmq:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 3
+      start_period: 15s
     networks:
       - smartfamily-net
-
+      
   budget-db:
     image: postgres:16-alpine
     container_name: smartfamily-budget-db
