@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartFamily — Shopping Service</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Шапка -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center text-lg">SF</div>
+        <div>
+          <h1 class="font-semibold text-base leading-tight">SmartFamily · Shopping Service</h1>
+          <p class="text-xs text-slate-500">Спільні списки покупок, пропозиції та нагадування</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <label class="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-lg font-medium">
+          <span class="text-slate-500">Family ID:</span>
+          <input id="familyIdInput" type="number" min="1" value="1"
+                 class="w-14 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-center font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </label>
+        <button onclick="loadAll()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-700 transition font-medium">
+          Оновити
+        </button>
+        <span class="hidden sm:inline text-slate-300">|</span>
+        <a href="/docs" target="_blank" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-medium">Swagger</a>
+        <a href="http://localhost:15672" target="_blank" class="px-2.5 py-1.5 rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-800 font-medium">RabbitMQ</a>
+        <a href="http://localhost:9090/targets" target="_blank" class="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-medium">Prometheus</a>
+        <a href="http://localhost:3000" target="_blank" class="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-medium">Grafana</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Основной контент -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1">
+
+    <!-- Левая колонка: Списки покупок -->
+    <section class="lg:col-span-2 space-y-5">
+      <!-- Форма создания списка -->
+      <form id="createListForm" class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-3">Новий список покупок</div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <input id="newListTitle" type="text" required placeholder="Наприклад: Продукти на тиждень"
+                 class="sm:col-span-6 px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <input id="newListReminder" type="datetime-local" title="Час нагадування (необов'язково)"
+                 class="sm:col-span-4 px-3 py-2 text-sm border border-slate-300 rounded-xl text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <button type="submit"
+                  class="sm:col-span-2 px-4 py-2 text-sm font-medium rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition">
+            Створити
+          </button>
+        </div>
+      </form>
+
+      <!-- Контейнер списков -->
+      <div id="listsContainer" class="space-y-4"></div>
+    </section>
+
+    <!-- Правая колонка: Напоминания и Рекомендации -->
+    <aside class="space-y-5">
+
+      <!-- Блок напоминаний -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-semibold text-sm flex items-center gap-1.5">
+            <span>🔔</span> Нагадування
+          </h2>
+          <span class="text-[11px] font-mono text-slate-400">GET /reminders</span>
+        </div>
+        <div id="remindersContainer" class="space-y-2 text-sm"></div>
+      </div>
+
+      <!-- Блок рекомендаций -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-semibold text-sm flex items-center gap-1.5">
+            <span>✨</span> Пропозиції товарів
+          </h2>
+          <span class="text-[11px] font-mono text-slate-400">GET /suggestions</span>
+        </div>
+        <div class="flex gap-2 mb-3">
+          <input id="maxPriceInput" type="number" min="0" step="0.5" placeholder="Макс. ціна (бюджет)"
+                 class="flex-1 px-3 py-1.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <button onclick="loadSuggestions()"
+                  class="px-3 py-1.5 text-xs font-medium rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            Фільтр
+          </button>
+        </div>
+        <div id="suggestionsContainer" class="space-y-2 text-sm"></div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- Консоль "Под капотом" -->
+  <footer class="max-w-6xl w-full mx-auto px-4 pb-6">
+    <div class="bg-slate-900 text-slate-100 rounded-2xl border border-slate-800 overflow-hidden shadow-sm">
+      <div class="px-4 py-2 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="font-mono font-semibold text-slate-200">Console: REST API · RabbitMQ · Prometheus</span>
+        </div>
+        <button onclick="clearLogs()" class="text-slate-400 hover:text-white transition">Очистити</button>
+      </div>
+      <div id="activityLog" class="p-3 font-mono text-xs space-y-1.5 max-h-44 overflow-y-auto">
+        <div class="text-slate-500">Готово до роботи. Натисніть будь-яку кнопку, щоб побачити запити та події...</div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    let currentLists = [];
+
+    function getFamilyId() {
+      const val = parseInt(document.getElementById("familyIdInput").value, 10);
+      return Number.isFinite(val) && val > 0 ? val : 1;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatDate(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return d.toLocaleString("uk-UA", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit"
+      });
+    }
+
+    function addLog(method, url, status, extra = "", isEvent = false) {
+      const box = document.getElementById("activityLog");
+      if (box.children.length === 1 && box.children[0].textContent.startsWith("Готово")) {
+        box.innerHTML = "";
+      }
+      const time = new Date().toLocaleTimeString("uk-UA");
+      const statusColor = status >= 200 && status < 300 ? "text-emerald-400" : "text-rose-400";
+      const row = document.createElement("div");
+      row.className = "flex flex-wrap items-baseline gap-2";
+      row.innerHTML = `
+        <span class="text-slate-500">[${time}]</span>
+        <span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">${method}</span>
+        <span class="text-slate-200">${escapeHtml(url)}</span>
+        <span class="${statusColor} font-semibold">→ ${status}</span>
+        ${extra ? `<span class="${isEvent ? "text-amber-300" : "text-slate-400"}">${escapeHtml(extra)}</span>` : ""}
+      `;
+      box.prepend(row);
+    }
+
+    function clearLogs() {
+      document.getElementById("activityLog").innerHTML =
+        '<div class="text-slate-500">Лог очищено.</div>';
+    }
+
+    async function apiFetch(url, options = {}, extraLog = "", isEvent = false) {
+      const method = options.method || "GET";
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options,
+      });
+      addLog(method, url, res.status, extraLog, isEvent);
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`${res.status}: ${text}`);
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+
+    async function loadLists() {
+      const familyId = getFamilyId();
+      currentLists = await apiFetch(`/lists?family_id=${familyId}`);
+      renderLists();
+    }
+
+    async function loadReminders() {
+      const familyId = getFamilyId();
+      const reminders = await apiFetch(`/reminders?family_id=${familyId}`);
+      const box = document.getElementById("remindersContainer");
+
+      if (!reminders.length) {
+        box.innerHTML = '<p class="text-xs text-slate-400">Активних нагадувань немає. Вкажіть дату під час створення списку.</p>';
+        return;
+      }
+
+      box.innerHTML = reminders.map(r => `
+        <div class="p-3 rounded-xl border ${r.is_overdue ? "bg-amber-50 border-amber-300" : "bg-slate-50 border-slate-200"}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-slate-800">${escapeHtml(r.title)}</span>
+            <span class="text-[11px] px-2 py-0.5 rounded-full font-medium ${r.is_overdue ? "bg-amber-200 text-amber-900" : "bg-slate-200 text-slate-700"}">
+              ${r.is_overdue ? "Час купувати!" : "Заплановано"}
+            </span>
+          </div>
+          <div class="text-xs text-slate-500 mt-1 flex justify-between">
+            <span>🕒 ${formatDate(r.reminder_at)}</span>
+            <span>Залишилось: <b>${r.unpurchased_count}</b></span>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function loadSuggestions() {
+      const familyId = getFamilyId();
+      const maxPrice = document.getElementById("maxPriceInput").value.trim();
+      let url = `/suggestions?family_id=${familyId}&limit=5`;
+      if (maxPrice !== "") url += `&max_price=${encodeURIComponent(maxPrice)}`;
+
+      const suggestions = await apiFetch(url);
+      const box = document.getElementById("suggestionsContainer");
+
+      if (!suggestions.length) {
+        box.innerHTML = '<p class="text-xs text-slate-400">Поки немає пропозицій (потрібні куплені раніше товари, яких ще немає в активних списках).</p>';
+        return;
+      }
+
+      box.innerHTML = suggestions.map(s => `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-medium text-slate-800">${escapeHtml(s.name)}</div>
+            <div class="text-xs text-slate-500">Куплено: ${s.purchase_count}x · Сер. ціна: <b>${Number(s.avg_price).toFixed(2)}</b></div>
+          </div>
+          <button onclick="addSuggestedItem('${escapeHtml(s.name).replace(/'/g, "\\'")}', ${Number(s.avg_price)})"
+                  class="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shrink-0 transition">
+            + В список
+          </button>
+        </div>
+      `).join("");
+    }
+
+    function renderLists() {
+      const box = document.getElementById("listsContainer");
+      if (!currentLists.length) {
+        box.innerHTML = `
+          <div class="bg-white p-8 rounded-2xl border border-dashed border-slate-300 text-center text-slate-500 text-sm">
+            У сім'ї #${getFamilyId()} поки немає списків покупок. Створіть перший вище.
+          </div>`;
+        return;
+      }
+
+      box.innerHTML = currentLists.map(lst => {
+        const total = lst.items.reduce((acc, i) => acc + Number(i.price) * i.quantity, 0);
+        const boughtCount = lst.items.filter(i => i.is_purchased).length;
+
+        const itemsHtml = lst.items.length
+          ? lst.items.map(item => `
+              <li class="flex items-center justify-between gap-3 py-2 border-b border-slate-100 last:border-0">
+                <label class="flex items-center gap-3 cursor-pointer flex-1 min-w-0">
+                  <input type="checkbox" ${item.is_purchased ? "checked" : ""}
+                         onchange="toggleItem(${item.id}, this.checked, '${escapeHtml(item.name).replace(/'/g, "\\'")}')"
+                         class="w-4 h-4 accent-emerald-600 rounded cursor-pointer" />
+                  <span class="truncate text-sm ${item.is_purchased ? "line-through text-slate-400" : "text-slate-800 font-medium"}">
+                    ${escapeHtml(item.name)}
+                  </span>
+                </label>
+                <div class="flex items-center gap-3 shrink-0 text-xs">
+                  <span class="text-slate-500">${item.quantity} шт × ${Number(item.price).toFixed(2)}</span>
+                  <span class="font-semibold text-slate-700 w-16 text-right">${(item.quantity * Number(item.price)).toFixed(2)}</span>
+                  <button onclick="deleteItem(${item.id})" title="Видалити товар"
+                          class="text-slate-400 hover:text-rose-600 transition px-1">✕</button>
+                </div>
+              </li>
+            `).join("")
+          : '<li class="text-xs text-slate-400 py-2">Список порожній — додайте перший товар нижче.</li>';
+
+        return `
+          <article class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <h3 class="font-semibold text-base text-slate-900">${escapeHtml(lst.title)}</h3>
+                <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1">
+                  <span>Куплено: <b>${boughtCount}/${lst.items.length}</b></span>
+                  <span>Сума списку: <b>${total.toFixed(2)}</b></span>
+                  ${lst.reminder_at ? `<span class="text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">🔔 ${formatDate(lst.reminder_at)}</span>` : ""}
+                </div>
+              </div>
+              <button onclick="deleteList(${lst.id})"
+                      class="text-xs text-slate-400 hover:text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 transition">
+                Видалити
+              </button>
+            </div>
+
+            <ul class="my-2">${itemsHtml}</ul>
+
+            <form onsubmit="addItem(event, ${lst.id})" class="mt-3 pt-3 border-t border-slate-100 grid grid-cols-12 gap-2">
+              <input name="name" type="text" required placeholder="Назва товару..."
+                     class="col-span-6 px-3 py-1.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <input name="quantity" type="number" min="1" value="1" title="Кількість"
+                     class="col-span-2 px-2 py-1.5 text-sm border border-slate-200 rounded-xl text-center focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <input name="price" type="number" min="0" step="0.01" value="0" placeholder="Ціна" title="Ціна за шт."
+                     class="col-span-2 px-2 py-1.5 text-sm border border-slate-200 rounded-xl text-center focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button type="submit"
+                      class="col-span-2 px-3 py-1.5 text-sm font-medium rounded-xl bg-slate-900 text-white hover:bg-slate-700 transition">
+                + Додати
+              </button>
+            </form>
+          </article>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("createListForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const titleInput = document.getElementById("newListTitle");
+      const remInput = document.getElementById("newListReminder");
+
+      const payload = {
+        family_id: getFamilyId(),
+        title: titleInput.value.trim(),
+        reminder_at: remInput.value ? new Date(remInput.value).toISOString() : null,
+      };
+
+      await apiFetch("/lists", { method: "POST", body: JSON.stringify(payload) }, "Новий список збережено у PostgreSQL");
+      titleInput.value = "";
+      remInput.value = "";
+      await loadAll();
+    });
+
+    async function deleteList(listId) {
+      await apiFetch(`/lists/${listId}`, { method: "DELETE" }, "Список видалено");
+      await loadAll();
+    }
+
+    async function addItem(e, listId) {
+      e.preventDefault();
+      const form = e.target;
+      const payload = {
+        name: form.name.value.trim(),
+        quantity: parseInt(form.quantity.value, 10) || 1,
+        price: parseFloat(form.price.value) || 0,
+      };
+      await apiFetch(`/lists/${listId}/items`, { method: "POST", body: JSON.stringify(payload) }, `Додано товар «${payload.name}»`);
+      form.reset();
+      form.quantity.value = 1;
+      form.price.value = 0;
+      await loadAll();
+    }
+
+    async function toggleItem(itemId, isPurchased, name) {
+      const note = isPurchased
+        ? `⚡ RabbitMQ: item_purchased → smartfamily.events | Prometheus: +1 (${name})`
+        : `Статус «${name}» повернуто в очікування`;
+      await apiFetch(`/items/${itemId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_purchased: isPurchased }),
+      }, note, isPurchased);
+      await loadAll();
+    }
+
+    async function deleteItem(itemId) {
+      await apiFetch(`/items/${itemId}`, { method: "DELETE" }, "Товар видалено");
+      await loadAll();
+    }
+
+    async function addSuggestedItem(name, avgPrice) {
+      let targetList = currentLists[0];
+      if (!targetList) {
+        targetList = await apiFetch("/lists", {
+          method: "POST",
+          body: JSON.stringify({ family_id: getFamilyId(), title: "Нові покупки" }),
+        }, "Автоматично створено список для пропозиції");
+      }
+      await apiFetch(`/lists/${targetList.id}/items`, {
+        method: "POST",
+        body: JSON.stringify({ name, quantity: 1, price: avgPrice }),
+      }, `Додано з рекомендацій у «${targetList.title}»`);
+      await loadAll();
+    }
+
+    async function loadAll() {
+      await Promise.all([loadLists(), loadReminders(), loadSuggestions()]);
+    }
+
+    document.getElementById("familyIdInput").addEventListener("change", loadAll);
+    loadAll();
+  </script>
+</body>
+</html>

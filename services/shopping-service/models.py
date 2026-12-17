@@ -12,11 +12,13 @@ class ShoppingList(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     family_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
+    reminder_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     items: Mapped[list["ShoppingItem"]] = relationship(
         back_populates="shopping_list",
         cascade="all, delete-orphan",
+        order_by="ShoppingItem.id",
     )
 
 

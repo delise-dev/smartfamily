@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException, status
-from sqlalchemy import text
+from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.responses import FileResponse
+from sqlalchemy import func, inspect, text
 from sqlalchemy.orm import Session, joinedload
 
 import events
@@ -13,18 +15,29 @@ import models
 import schemas
 from database import Base, engine, get_db
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
-from sqlalchemy import func, text
+BASE_DIR = Path(__file__).resolve().parent
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    inspector = inspect(engine)
+    columns = [col["name"] for col in inspector.get_columns("shopping_lists")]
+    if "reminder_at" not in columns:
+        with engine.begin() as conn:
+            conn.execute(
+                text("ALTER TABLE shopping_lists ADD COLUMN reminder_at TIMESTAMP WITH TIME ZONE")
+            )
     yield
 
 
 app = FastAPI(title="SmartFamily Shopping Service", lifespan=lifespan)
 metrics.setup_metrics(app)
+
+
+@app.get("/", include_in_schema=False)
+def serve_ui():
+    return FileResponse(BASE_DIR / "index.html")
 
 
 @app.get("/health")
@@ -37,7 +50,11 @@ def health_check(db: Session = Depends(get_db)):
 
 @app.post("/lists", response_model=schemas.ListResponse, status_code=status.HTTP_201_CREATED)
 def create_list(payload: schemas.ListCreate, db: Session = Depends(get_db)):
-    new_list = models.ShoppingList(family_id=payload.family_id, title=payload.title)
+    new_list = models.ShoppingList(
+        family_id=payload.family_id,
+        title=payload.title,
+        reminder_at=payload.reminder_at,
+    )
     db.add(new_list)
     db.commit()
     db.refresh(new_list)
@@ -49,7 +66,7 @@ def get_lists(family_id: Optional[int] = None, db: Session = Depends(get_db)):
     query = db.query(models.ShoppingList).options(joinedload(models.ShoppingList.items))
     if family_id is not None:
         query = query.filter(models.ShoppingList.family_id == family_id)
-    return query.all()
+    return query.order_by(models.ShoppingList.id.desc()).all()
 
 
 @app.get("/lists/{list_id}", response_model=schemas.ListResponse)
@@ -62,6 +79,26 @@ def get_list(list_id: int, db: Session = Depends(get_db)):
     )
     if not shopping_list:
         raise HTTPException(status_code=404, detail="Shopping list not found")
+    return shopping_list
+
+
+@app.patch("/lists/{list_id}", response_model=schemas.ListResponse)
+def update_list(list_id: int, payload: schemas.ListUpdate, db: Session = Depends(get_db)):
+    shopping_list = (
+        db.query(models.ShoppingList)
+        .options(joinedload(models.ShoppingList.items))
+        .filter(models.ShoppingList.id == list_id)
+        .first()
+    )
+    if not shopping_list:
+        raise HTTPException(status_code=404, detail="Shopping list not found")
+
+    update_data = payload.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(shopping_list, field, value)
+
+    db.commit()
+    db.refresh(shopping_list)
     return shopping_list
 
 
@@ -145,6 +182,7 @@ def delete_item(item_id: int, db: Session = Depends(get_db)):
     db.delete(item)
     db.commit()
 
+
 # --- Предложения товаров (по истории покупок и бюджету) ---
 
 @app.get("/suggestions", response_model=list[schemas.SuggestionResponse])
@@ -154,7 +192,6 @@ def get_suggestions(
     limit: int = Query(default=5, ge=1, le=50),
     db: Session = Depends(get_db),
 ):
-    # 1. Находим названия товаров, которые уже в активных списках (ещё не куплены)
     active_rows = (
         db.query(func.lower(models.ShoppingItem.name))
         .join(models.ShoppingList, models.ShoppingItem.list_id == models.ShoppingList.id)
@@ -166,7 +203,6 @@ def get_suggestions(
     )
     active_names = [row[0] for row in active_rows]
 
-    # 2. Собираем статистику по уже купленным товарам семьи
     query = (
         db.query(
             func.min(models.ShoppingItem.name).label("name"),
@@ -186,7 +222,6 @@ def get_suggestions(
 
     query = query.group_by(func.lower(models.ShoppingItem.name))
 
-    # 3. Фильтр по бюджету (если указана максимальная цена)
     if max_price is not None:
         query = query.having(func.avg(models.ShoppingItem.price) <= max_price)
 
@@ -208,3 +243,46 @@ def get_suggestions(
         )
         for row in rows
     ]
+
+
+# --- Напоминания о покупках ---
+
+@app.get("/reminders", response_model=list[schemas.ReminderResponse])
+def get_reminders(
+    family_id: Optional[int] = None,
+    only_due: bool = False,
+    db: Session = Depends(get_db),
+):
+    query = (
+        db.query(models.ShoppingList)
+        .options(joinedload(models.ShoppingList.items))
+        .filter(models.ShoppingList.reminder_at.isnot(None))
+    )
+    if family_id is not None:
+        query = query.filter(models.ShoppingList.family_id == family_id)
+
+    lists = query.order_by(models.ShoppingList.reminder_at.asc()).all()
+    now = datetime.now(timezone.utc)
+    result: list[schemas.ReminderResponse] = []
+
+    for lst in lists:
+        rem_dt = lst.reminder_at
+        if rem_dt.tzinfo is None:
+            rem_dt = rem_dt.replace(tzinfo=timezone.utc)
+        is_overdue = rem_dt <= now
+        if only_due and not is_overdue:
+            continue
+
+        unpurchased_count = sum(1 for item in lst.items if not item.is_purchased)
+        result.append(
+            schemas.ReminderResponse(
+                list_id=lst.id,
+                family_id=lst.family_id,
+                title=lst.title,
+                reminder_at=rem_dt,
+                unpurchased_count=unpurchased_count,
+                is_overdue=is_overdue,
+            )
+        )
+
+    return result

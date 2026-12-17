@@ -31,6 +31,12 @@ class ItemResponse(BaseModel):
 class ListCreate(BaseModel):
     family_id: int = Field(..., ge=1)
     title: str = Field(..., min_length=1, max_length=200)
+    reminder_at: Optional[datetime] = None
+
+
+class ListUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    reminder_at: Optional[datetime] = None
 
 
 class ListResponse(BaseModel):
@@ -39,11 +45,22 @@ class ListResponse(BaseModel):
     id: int
     family_id: int
     title: str
+    reminder_at: Optional[datetime] = None
     created_at: datetime
     items: list[ItemResponse] = []
+
 
 class SuggestionResponse(BaseModel):
     name: str
     purchase_count: int
     avg_price: float
     last_purchased_at: Optional[datetime] = None
+
+
+class ReminderResponse(BaseModel):
+    list_id: int
+    family_id: int
+    title: str
+    reminder_at: datetime
+    unpurchased_count: int
+    is_overdue: bool
