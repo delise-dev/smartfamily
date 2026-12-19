@@ -46,6 +46,63 @@ services:
     networks:
       - smartfamily-net
       
+
+  user-db:
+    image: postgres:16-alpine
+    container_name: smartfamily-user-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${USER_DB_USER}
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD}
+      POSTGRES_DB: ${USER_DB_NAME}
+    volumes:
+      - user_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${USER_DB_USER} -d ${USER_DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartfamily-net
+
+  user-service:
+    build: ./services/user-service
+    container_name: smartfamily-user-service
+    restart: unless-stopped
+    ports:
+      - "8001:8000"
+    environment:
+      DB_HOST: user-db
+      DB_PORT: 5432
+      DB_USER: ${USER_DB_USER}
+      DB_PASSWORD: ${USER_DB_PASSWORD}
+      DB_NAME: ${USER_DB_NAME}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASS}
+      # user-service SIGNS tokens with this secret; the other services check them with it.
+      JWT_SECRET: ${JWT_SECRET}
+      # OAuth is optional: without these two, /auth/oauth/<provider> answers 501.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      FACEBOOK_CLIENT_ID: ${FACEBOOK_CLIENT_ID:-}
+      FACEBOOK_CLIENT_SECRET: ${FACEBOOK_CLIENT_SECRET:-}
+    depends_on:
+      user-db:
+        condition: service_healthy
+      # Only started, not awaited: events are retried until RabbitMQ is up.
+      rabbitmq:
+        condition: service_started
+    healthcheck:
+      # The image has no curl, so Python calls /health; a 503 makes urlopen fail.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 3
+      start_period: 15s
+    networks:
+      - smartfamily-net
+
   budget-db:
     image: postgres:16-alpine
     container_name: smartfamily-budget-db
@@ -141,6 +198,7 @@ services:
       - smartfamily-net
 
 volumes:
+  user_db_data:
   shopping_db_data:
   grafana_data:
   budget_db_data:
