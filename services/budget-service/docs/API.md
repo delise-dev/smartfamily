@@ -240,5 +240,6 @@ Only `version` is required; `amount` defaults to the planned amount and `spent_a
 | 404 | not found (or belongs to another family) |
 | 409 | `version` is stale (someone else already changed the record), or a category name is taken |
 | 422 | invalid request data, e.g. `period_end` before `period_start`, `null` in a PATCH field that can't be empty, a category from another budget |
+| 503 | the budget database is unreachable; try again later (`Retry-After: 5`) |
 
 An expense over the limit is **not rejected**: the money is already spent and has to be recorded. Instead, a `budget_limit_exceeded` [event](EVENTS.md) is published.

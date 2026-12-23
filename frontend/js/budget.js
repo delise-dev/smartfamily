@@ -61,7 +61,7 @@ export function budgetView(container, { profile }) {
       budget.report(current.id),
       budget.expenses(current.id, { limit: EXPENSE_PAGE }),
       budget.planned(current.id, { status: "planned" }),
-      users.members().catch(() => []), // names only: the page works without them
+      users.members().catch(() => null), // names only: the page works without them
     ]);
     return { budgets, current, report, expenses, planned, members };
   }
@@ -129,8 +129,10 @@ export function budgetView(container, { profile }) {
 
   // --- Page ------------------------------------------------------------------
   function render({ budgets, current, report, expenses, planned, members }) {
-    const names = new Map(members.map((m) => [m.user_id, m.full_name]));
-    const who = (userId) => (userId === profile.id ? "Ви" : names.get(userId) ?? "Колишній учасник");
+    // members is null when user-service is unavailable: then nobody is a "former" member.
+    const names = new Map((members ?? []).map((m) => [m.user_id, m.full_name]));
+    const unknown = members ? "Колишній учасник" : "Учасник сім'ї";
+    const who = (userId) => (userId === profile.id ? "Ви" : names.get(userId) ?? unknown);
     const categories = report.by_category;
     const categoryName = new Map(categories.map((c) => [c.category_id, c.name]));
     const ctx = { current, report, categories, categoryName, who, reload, currency: report.currency };

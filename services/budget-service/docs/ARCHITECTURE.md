@@ -1,6 +1,6 @@
 # Architecture
 
-> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log, events and metrics (stages 5–7), tests (stage 8), planned expenses (stage 9), JWT (stage 4).
+> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log, events and metrics (stages 5–7), tests (stage 8), planned expenses (stage 9), JWT (stage 4), consuming `family_left`.
 
 ## Place in the system
 
@@ -13,12 +13,14 @@ Client (Swagger UI / Telegram bot)
  └──────┬───────┘                               └──────────────────┘
         │        │
         │        └── events ──► RabbitMQ ──► other services
+        │                           │
+        │   family_left ◄───────────┘  (from user-service)
         ▼
     budget-db (PostgreSQL)
 ```
 
 - **Synchronous (REST):** `shopping-service` asks for the budget balance, because it needs up-to-date data.
-- **Asynchronous (RabbitMQ):** the service announces new expenses and approaching limits. The user's request does not wait for the receivers.
+- **Asynchronous (RabbitMQ):** the service announces new expenses and approaching limits; the user's request does not wait for the receivers. It also listens for `family_left` from user-service and deletes the budgets of a family that no longer exists.
 - **Database:** its own, `budget-db`. We never touch other services' databases and have no foreign keys to their tables.
 
 ## Code layout
@@ -35,8 +37,9 @@ budget-service/
 │   ├── models.py        # tables (SQLAlchemy)
 │   ├── schemas.py       # request and response formats (Pydantic)
 │   ├── routers/         # endpoints: budgets, categories, expenses, planned, reports, audit
-│   ├── services/        # business logic; audit.py: audit log, limits.py: limit warnings, planned.py: planned expenses
+│   ├── services/        # business logic; audit.py: audit log, limits.py: limit warnings, planned.py: planned expenses, families.py: clean-up after a family is deleted
 │   ├── events.py        # publishing events to RabbitMQ (background thread)
+│   ├── consumer.py      # receiving events from other services (background thread)
 │   └── metrics.py       # Prometheus metrics, /metrics
 ├── migrations/          # Alembic migrations
 ├── tests/               # pytest; see "Tests" in README.md
@@ -81,6 +84,16 @@ Expenses announce themselves to RabbitMQ (`expense_added`, `budget_limit_warning
 - **At most once.** Events still in the queue when the container stops are lost after a 5-second grace period. A transactional outbox table would make this "at least once"; for this project it isn't needed yet.
 - **Limit crossings, not levels.** A warning is sent when spending *crosses* 80% of a limit, not on every expense above it. To keep two simultaneous expenses from both missing (or both sending) a crossing, adding or changing an expense locks the budget row (`SELECT ... FOR UPDATE`) until the commit, so expense changes of one budget run one after another.
 
+### Receiving events
+budget-service has its own durable queue, `budget-service.events`, bound to the events it handles (today: `family_left`). See [EVENTS.md](EVENTS.md#consumed-by-budget-service).
+
+- **Own queue, own connection.** A second background thread consumes; it doesn't share the publisher's connection. The queue is durable, so events sent while budget-service is down are handled when it comes back: the point of using a broker instead of an HTTP call.
+- **At least once, idempotent handlers.** A message is acknowledged only after the commit, so it can arrive twice; handlers are written so that a second run changes nothing.
+- **Poison messages don't block the queue.** A message that can't be handled is rejected into `budget-service.dead` instead of being retried forever. Only a database outage leads to a retry.
+
+### Database outages
+If PostgreSQL is unreachable, every request answers `503` with `{"detail": ...}` and a `Retry-After: 5` header, the same status as `/health`, so clients can tell the problem is temporary. The service recovers by itself when the database is back (`pool_pre_ping`).
+
 ### Monitoring
 `/metrics` is scraped by Prometheus (job `budget-service` in `monitoring/prometheus.yml`, every 15 s).
 
@@ -94,6 +107,8 @@ Expenses announce themselves to RabbitMQ (`expense_added`, `budget_limit_warning
 | `budget_events_publish_errors_total` | failed attempts to send (they are retried) |
 | `budget_events_queue_size` | events waiting to be sent; growing means RabbitMQ is unreachable |
 | `budget_events_dropped_total{reason}` | events never sent (`queue_full`, `shutdown`) |
+| `budget_events_consumed_total{event, result}` | events received, by result: `ok`, `invalid` (dead-lettered), `retry` (database down), `failed` (dead-lettered after an error) |
+| `budget_events_consumer_connected` | 1 while the consumer is connected to RabbitMQ |
 
 `/health` and `/metrics` themselves are not counted. Counters restart at 0 with the container; Prometheus's `rate()` and `increase()` handle that. The event counters are created at 0 for every event type and loss reason when the service starts, so graphs show 0 instead of "No data".
 

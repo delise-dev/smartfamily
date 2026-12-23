@@ -2,7 +2,7 @@
 
 The family budget service of the SmartFamily project.
 
-> **Status:** budgets, categories, expenses, balance, report, the audit log, RabbitMQ events and Prometheus metrics work (stages 1–3 and 5–7 of the [roadmap](docs/ROADMAP.md)), covered by pytest tests (stage 8). Planned and monthly expenses work too (stage 9). Requests are authorized with the JWT from user-service (stage 4).
+> **Status:** budgets, categories, expenses, balance, report, the audit log, RabbitMQ events and Prometheus metrics work (stages 1–3 and 5–7 of the [roadmap](docs/ROADMAP.md)), covered by pytest tests (stage 8). Planned and monthly expenses work too (stage 9). Requests are authorized with the JWT from user-service (stage 4). The service also receives the `family_left` event from user-service and deletes the budgets of a deleted family.
 >
 > To use the API you need a token from user-service; see [API.md](docs/API.md#authorization).
 
@@ -13,7 +13,8 @@ The family budget service of the SmartFamily project.
 - the remaining balance and a breakdown by category and by member;
 - notifications when spending approaches a limit;
 - an audit log: who changed what, and when;
-- planned and monthly expenses, which any family member can change, pay or skip.
+- planned and monthly expenses, which any family member can change, pay or skip;
+- deleting a family's budgets when the family is deleted in user-service (the `family_left` event).
 
 **Not responsible** for users and families (that is `user-service`) or for shopping lists (that is `shopping-service`). The service only knows their `user_id` and `family_id`.
 
@@ -69,7 +70,7 @@ The `-v` mounts your current code, so you don't need to rebuild the image after 
 
 Useful variants: `pytest tests/test_events.py` (one file), `pytest -k audit` (by name), `pytest -x` (stop at the first failure).
 
-**CI:** GitHub Actions runs the same tests, plus `alembic check` (models and migrations must match), on every pull request into `main` that changes `services/budget-service/`, and on `main` after a merge. The workflow is [`.github/workflows/budget-service.yml`](../../.github/workflows/budget-service.yml); results are in the PR's "Checks" and in the repository's Actions tab.
+**CI:** GitHub Actions runs the same tests, plus `alembic check` (models and migrations must match), on every pull request into `main` (whatever it changes: `test` is a required check) and on `main` after a merge. The workflow is [`.github/workflows/budget-service.yml`](../../.github/workflows/budget-service.yml); results are in the PR's "Checks" and in the repository's Actions tab.
 
 | File | What it covers |
 |------|----------------|
@@ -80,6 +81,7 @@ Useful variants: `pytest tests/test_events.py` (one file), `pytest -k audit` (by
 | `test_audit.py` | what is logged and what isn't, history after deleting a budget |
 | `test_events.py` | which events are published, the 80% / 100% thresholds, simultaneous expenses |
 | `test_monitoring.py` | `/health` and `/metrics` |
+| `test_consumer.py` | received events: a deleted family's budgets are removed, other families are untouched, a repeated event is harmless, broken messages are dead-lettered, a database outage means retry (and `503` for API requests) |
 
 ## Changing the database schema
 

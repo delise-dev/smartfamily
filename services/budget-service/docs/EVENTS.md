@@ -4,7 +4,7 @@
 
 One shared `topic` exchange, `smartfamily.events` (durable). The routing key equals the event name. Messages are JSON, persistent, with `message_id` = `event_id` and `type` = the event name.
 
-To receive events, declare your own queue and bind it to the exchange, with the event name as the binding key (or `#` for all of them). budget-service declares only the exchange, so events published while no queue is bound are dropped by RabbitMQ.
+To receive events, declare your own durable queue, named after your service, and bind it to the exchange with the event name as the binding key (or `#` for all of them). Every service gets its own copy of an event. Events published while no queue is bound to their key are dropped by RabbitMQ. budget-service does this itself for the events it consumes; see [Consumed by budget-service](#consumed-by-budget-service).
 
 Delivery is **at most once**: if budget-service stops while events are still queued inside it, they can be lost. Use `event_id` to skip duplicates anyway.
 
@@ -61,4 +61,32 @@ One expense can produce several events: `expense_added`, then a crossing of the 
 
 ## Consumed by budget-service
 
-Nothing is required for the MVP: `user_id` and `family_id` already come in the JWT. The `user_created` and `family_joined` events from `user-service` can be added later, for example to create a default budget for a new family.
+Implemented in `app/consumer.py`.
+
+| RabbitMQ object | Name | Notes |
+|-----------------|------|-------|
+| Queue | `budget-service.events` | durable, bound to `smartfamily.events` with the keys below; one message at a time (prefetch 1) |
+| Dead-letter queue | `budget-service.dead` | durable; messages that can't be handled end up here for a developer to look at |
+
+| Event | From | What budget-service does |
+|-------|------|--------------------------|
+| `family_left` with `family_deleted: true` | user-service | The last member left, so the family no longer exists: all its budgets are deleted, with their categories, expenses and planned expenses. Each deleted budget gets a `delete` row in the audit log, by the member who left. |
+| `family_left` with `family_deleted: false` | user-service | Nothing: the family still exists, and the member's past expenses stay. |
+
+`user_id` and `family_id` for requests still come from the JWT; no event is needed for that.
+
+**Delivery is at least once.** A message is acknowledged only after the database change is committed. If the service crashes in between, RabbitMQ delivers it again, so every handler must be safe to run twice. Deleting a family's budgets is: the second run finds nothing.
+
+**What happens to a message:**
+
+| Situation | Result |
+|-----------|--------|
+| handled | acknowledged |
+| an event without a handler | acknowledged and ignored |
+| not JSON, or fields missing or invalid | rejected → `budget-service.dead` |
+| the database is unreachable | not acknowledged; the consumer reconnects after a pause (1 s, 2 s … up to 30 s) and gets the message again |
+| any other error (a bug) | rejected → `budget-service.dead`, logged with the traceback |
+
+While budget-service is stopped, its events wait in `budget-service.events` and are handled when it starts again. Without `RABBITMQ_HOST` the consumer is off, like the publisher.
+
+To look at dead messages: RabbitMQ management UI (http://localhost:15672) → Queues → `budget-service.dead` → Get messages. The `x-death` header says why a message was rejected.

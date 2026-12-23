@@ -1,10 +1,12 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.metrics import VERSION_CONFLICTS
 
 VERSION_CONFLICT_DETAIL = "The record was changed by someone else. Reload it and try again."
+DATABASE_UNAVAILABLE_DETAIL = "The budget database is unavailable. Try again in a moment."
 
 
 class UnauthorizedError(Exception):
@@ -92,4 +94,15 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={"detail": exc.detail},
+        )
+
+    # The database is unreachable (down, restarting, connection lost). A clean 503 with
+    # JSON, like /health, instead of a plain-text 500: clients can tell it's temporary.
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(InterfaceError)
+    async def database_unavailable(_: Request, __: Exception):
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": DATABASE_UNAVAILABLE_DETAIL},
+            headers={"Retry-After": "5"},
         )
