@@ -66,12 +66,21 @@ Stop with `Ctrl + C` or `docker compose down`. To wipe all data and start clean:
 | Service | Port | Owns | Main features |
 |---------|------|------|---------------|
 | [user-service](services/user-service/README.md) | 8001 | accounts, families, roles | registration and login (bcrypt, JWT), Google / Facebook login, profile, families with invite codes, roles admin / member |
-| [budget-service](services/budget-service/README.md) | 8002 | budgets, categories, expenses, planned expenses, audit log | budget per period with a total limit and limits per category, expenses, balance and report (by category and by member), limit warnings, planned and monthly payments, conflict control with record versions, change history |
+| [budget-service](services/budget-service/README.md) | 8002 | budgets, categories, expenses, planned expenses, audit log | budget per period with a total limit and limits per category, expenses, balance and report (by category and by member), limit warnings, planned and monthly payments, conflict control with record versions, change history; deletes a family's budgets when the family is deleted (event from user-service) |
 | shopping-service | 8003 | shopping lists and items | lists and items with prices and "purchased" status, list totals, suggestions based on past purchases, reminder times |
 | [frontend](frontend/README.md) | 8080 | — | web app and API gateway: login, family, budget page with live refresh |
 
 Every service checks the JWT itself with the shared `JWT_SECRET`; no service calls user-service
 to check a token. Services refer to each other's data only by id (`user_id`, `family_id`).
+
+This keeps the services independent when something fails:
+
+- **user-service down:** budget-service keeps working, and so does the web app's budget page
+  (it shows a banner; only member names and the Сім'я page are missing).
+- **RabbitMQ down:** requests are just as fast; events wait inside the service and are sent when
+  RabbitMQ is back.
+- **A consumer down:** events for it wait in its durable queue and are handled when it starts.
+- **A database down:** only its own service answers `503`; the others are not affected.
 
 ## Architecture
 
@@ -119,6 +128,7 @@ flowchart TB
 
     US -.->|"user_created, family_*"| RMQ
     BS -.->|"expense_added, budget_limit_*"| RMQ
+    RMQ -.->|"family_left"| BS
     SS -.->|"item_purchased"| RMQ
     SS -.->|"GET /balance (planned)"| BS
 
@@ -147,11 +157,17 @@ Dashed lines are asynchronous connections or parts that are still planned.
 All services publish JSON events to one topic exchange, `smartfamily.events`; the routing key is
 the event name. Publishing never blocks a request: if RabbitMQ is down, the request still succeeds.
 
-| Event | Published by | Details |
-|-------|--------------|---------|
-| `user_created`, `family_created`, `family_joined`, `family_left` | user-service | [EVENTS.md](services/user-service/docs/EVENTS.md) |
-| `expense_added`, `budget_limit_warning` (80%), `budget_limit_exceeded` | budget-service | [EVENTS.md](services/budget-service/docs/EVENTS.md) |
-| `item_purchased` | shopping-service | — |
+A service that wants events declares its **own durable queue**, named after itself, and binds it
+to the exchange with the event names it handles. Every service gets its own copy; events sent
+while it is down wait in its queue. Messages are acknowledged only after they are handled, and
+messages that can't be handled go to a separate dead-letter queue instead of blocking the others.
+
+| Event | Published by | Consumed by | Details |
+|-------|--------------|-------------|---------|
+| `user_created`, `family_created`, `family_joined` | user-service | — | [EVENTS.md](services/user-service/docs/EVENTS.md) |
+| `family_left` | user-service | **budget-service** (queue `budget-service.events`): when the last member leaves, deletes the family's budgets | [EVENTS.md](services/budget-service/docs/EVENTS.md#consumed-by-budget-service) |
+| `expense_added`, `budget_limit_warning` (80%), `budget_limit_exceeded` | budget-service | — | [EVENTS.md](services/budget-service/docs/EVENTS.md) |
+| `item_purchased` | shopping-service | — | — |
 
 ### Monitoring
 
