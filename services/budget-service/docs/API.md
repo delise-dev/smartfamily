@@ -4,18 +4,20 @@
 
 Base URL: `http://localhost:8002` from outside, `http://budget-service:8000` from other containers.
 
-All endpoints except `/health` and `/metrics` will require the header `Authorization: Bearer <JWT>`.
+## Authorization
 
-### Authorization for now
+All endpoints except `/health` and `/metrics` require the header `Authorization: Bearer <access_token>`, with a token from user-service:
 
-Until JWT is added (stage 4), the user comes from two optional headers:
+1. In user-service (http://localhost:8001/docs): `POST /auth/register`, then `POST /auth/login`.
+2. `POST /families` (or `POST /families/join` with an invite code). The response contains a **new** token that includes the family; use that one.
+3. In our Swagger UI, click **Authorize** and paste the token.
 
-| Header | Default |
-|--------|---------|
-| `X-User-Id` | `00000000-0000-0000-0000-000000000001` |
-| `X-Family-Id` | `00000000-0000-0000-0000-0000000000f1` |
+The user and the family always come from the token, never from the request body. Every family member may view and change everything in the family's budgets; the role (`admin` / `member`) makes no difference here yet.
 
-Without headers, every request acts as the same test user. Send another `X-Family-Id` to check that families can't see each other's budgets. These headers will be removed when JWT arrives.
+- `401`: no token, or it is invalid or expired. Log in again, or get a new one with user-service's `POST /auth/refresh` before it expires.
+- `403`: the token is valid, but its user has no family.
+
+We check the token ourselves and trust it until it expires (60 minutes by default). So someone removed from a family can still use our service until their token expires.
 
 ## Endpoints
 
@@ -97,7 +99,7 @@ Categories are updated the same way. Category names are unique within a budget (
 }
 ```
 
-`user_id` is taken from the token (for now, from the `X-User-Id` header).
+`user_id` is taken from the token.
 
 - Only `amount` is required.
 - `category_id` must be a category of the same budget (`422` otherwise); without it, the expense has no category.
@@ -234,7 +236,7 @@ Only `version` is required; `amount` defaults to the planned amount and `spent_a
 | Code | When |
 |------|------|
 | 401 | missing or invalid token |
-| 403 | the user's role doesn't allow the action |
+| 403 | the user has no family yet |
 | 404 | not found (or belongs to another family) |
 | 409 | `version` is stale (someone else already changed the record), or a category name is taken |
 | 422 | invalid request data, e.g. `period_end` before `period_start`, `null` in a PATCH field that can't be empty, a category from another budget |

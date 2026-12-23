@@ -7,6 +7,20 @@ from app.metrics import VERSION_CONFLICTS
 VERSION_CONFLICT_DETAIL = "The record was changed by someone else. Reload it and try again."
 
 
+class UnauthorizedError(Exception):
+    """No valid token (answered with 401)."""
+
+    def __init__(self, detail: str):
+        self.detail = detail
+
+
+class ForbiddenError(Exception):
+    """A valid token, but not enough to use this service (answered with 403)."""
+
+    def __init__(self, detail: str):
+        self.detail = detail
+
+
 class NotFoundError(Exception):
     def __init__(self, entity: str):
         self.entity = entity
@@ -32,6 +46,18 @@ class BusinessRuleError(Exception):
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(UnauthorizedError)
+    async def unauthorized(_: Request, exc: UnauthorizedError):
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={"detail": exc.detail},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    @app.exception_handler(ForbiddenError)
+    async def forbidden(_: Request, exc: ForbiddenError):
+        return JSONResponse(status_code=status.HTTP_403_FORBIDDEN, content={"detail": exc.detail})
+
     @app.exception_handler(NotFoundError)
     async def not_found(_: Request, exc: NotFoundError):
         return JSONResponse(

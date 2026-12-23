@@ -133,6 +133,8 @@ services:
       DB_USER: ${BUDGET_DB_USER}
       DB_PASSWORD: ${BUDGET_DB_PASSWORD}
       DB_NAME: ${BUDGET_DB_NAME}
+      # Checks tokens signed by user-service with the same secret.
+      JWT_SECRET: ${JWT_SECRET}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASS}
