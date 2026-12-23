@@ -1,6 +1,6 @@
 # Data model
 
-> All tables exist: `budgets`, `categories` and `expenses` (migration `0001`), `audit_log` (`0002`), `planned_expenses` (`0003`).
+> All tables exist: `budgets`, `categories` and `expenses` (migration `0001`), `audit_log` (`0002`), `planned_expenses` (`0003`), `family_departures` (`0004`).
 >
 > Deleting a budget deletes its categories, expenses and planned expenses (`ON DELETE CASCADE`). Deleting a category keeps its expenses and planned expenses and sets their `category_id` to null (`ON DELETE SET NULL`).
 
@@ -99,3 +99,15 @@ One row is one planned payment. A monthly one gets a new row for the next month 
 | created_at, updated_at | TIMESTAMPTZ | |
 
 Index on `(budget_id, due_date)` for the list, which is sorted by date.
+
+## family_departures
+
+Members who left a family, from the `family_left` event of user-service. A token for that family issued at or before `left_at` is rejected with `401` (see `app/auth.py`). Not linked to the other tables.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| user_id | UUID, PK | the member who left or was removed |
+| family_id | UUID, PK | the family they left |
+| left_at | TIMESTAMPTZ | when they left (`occurred_at` of the event); the latest one if they left more than once |
+
+Rows older than a day are deleted when the next departure is saved: by then every token issued before them has expired.

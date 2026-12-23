@@ -95,7 +95,7 @@ async function request(service, path, { method = "GET", body, auth = true } = {}
   if (!response.ok) {
     if (response.status === 401 && token) {
       session.clear();
-      expiredHandler();
+      expiredHandler(typeof data?.detail === "string" ? data.detail : "");
     }
     throw new ApiError(response.status, describe(response.status, data, service), service);
   }

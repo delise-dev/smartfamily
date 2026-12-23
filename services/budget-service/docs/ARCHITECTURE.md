@@ -20,7 +20,7 @@ Client (Swagger UI / Telegram bot)
 ```
 
 - **Synchronous (REST):** `shopping-service` asks for the budget balance, because it needs up-to-date data.
-- **Asynchronous (RabbitMQ):** the service announces new expenses and approaching limits; the user's request does not wait for the receivers. It also listens for `family_left` from user-service and deletes the budgets of a family that no longer exists.
+- **Asynchronous (RabbitMQ):** the service announces new expenses and approaching limits; the user's request does not wait for the receivers. It also listens for `family_left` from user-service: it stops accepting the old tokens of a member who left, and deletes the budgets of a family that no longer exists.
 - **Database:** its own, `budget-db`. We never touch other services' databases and have no foreign keys to their tables.
 
 ## Code layout
@@ -55,7 +55,7 @@ Routers only accept requests and return responses; calculations and rules live i
 ## Key decisions
 
 ### Authorization
-The service validates the JWT signature itself and reads `user_id`, `family_id` and the role from the token. It does not call `user-service` for this: both share `JWT_SECRET` (HS256). The price is that a token stays valid until it expires, even if the user has just been removed from the family. A request can only see its own family's data; for another family's budget we return `404`, so we don't reveal that it exists.
+The service validates the JWT signature itself and reads `user_id`, `family_id` and the role from the token. It does not call `user-service` for this: both share `JWT_SECRET` (HS256). A token stays valid for 60 minutes, so on its own it would keep working for someone who has just left or been removed from the family. To close that gap, budget-service listens for `family_left` and stores the departure time in `family_departures`; a token for that family issued at or before it gets `401`. That costs one primary-key lookup per request. The gap left is the moment until the event arrives: well under a second normally, longer only while RabbitMQ is down. A request can only see its own family's data; for another family's budget we return `404`, so we don't reveal that it exists.
 
 ### Concurrent editing
 Every family member can edit the budget, so we use optimistic locking:

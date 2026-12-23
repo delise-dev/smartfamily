@@ -165,7 +165,7 @@ messages that can't be handled go to a separate dead-letter queue instead of blo
 | Event | Published by | Consumed by | Details |
 |-------|--------------|-------------|---------|
 | `user_created`, `family_created`, `family_joined` | user-service | — | [EVENTS.md](services/user-service/docs/EVENTS.md) |
-| `family_left` | user-service | **budget-service** (queue `budget-service.events`): when the last member leaves, deletes the family's budgets | [EVENTS.md](services/budget-service/docs/EVENTS.md#consumed-by-budget-service) |
+| `family_left` | user-service | **budget-service** (queue `budget-service.events`): the member's old tokens stop working at once; when the last member leaves, deletes the family's budgets | [EVENTS.md](services/budget-service/docs/EVENTS.md#consumed-by-budget-service) |
 | `expense_added`, `budget_limit_warning` (80%), `budget_limit_exceeded` | budget-service | — | [EVENTS.md](services/budget-service/docs/EVENTS.md) |
 | `item_purchased` | shopping-service | — | — |
 

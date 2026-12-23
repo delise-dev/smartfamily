@@ -70,8 +70,10 @@ Implemented in `app/consumer.py`.
 
 | Event | From | What budget-service does |
 |-------|------|--------------------------|
-| `family_left` with `family_deleted: true` | user-service | The last member left, so the family no longer exists: all its budgets are deleted, with their categories, expenses and planned expenses. Each deleted budget gets a `delete` row in the audit log, by the member who left. |
-| `family_left` with `family_deleted: false` | user-service | Nothing: the family still exists, and the member's past expenses stay. |
+| `family_left` (always) | user-service | The departure is saved in `family_departures` with the event's `occurred_at`. From then on, that member's tokens for that family issued at or before that time get `401`; a token from after rejoining works. Their past expenses stay. |
+| `family_left` with `family_deleted: true` | user-service | Also: the last member left, so the family no longer exists. All its budgets are deleted, with their categories, expenses and planned expenses. Each deleted budget gets a `delete` row in the audit log, by the member who left. |
+
+Both changes of one event are saved in one transaction. `occurred_at` (with a timezone) is required: without it the message is invalid. Events can arrive out of order; the latest departure is kept. Departures older than a day are deleted, because by then every token issued before them has expired.
 
 `user_id` and `family_id` for requests still come from the JWT; no event is needed for that.
 

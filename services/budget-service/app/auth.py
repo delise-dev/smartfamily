@@ -6,13 +6,19 @@ JWT_SECRET (HS256). Claims:
     family_id  missing if the user has no family yet
     role       "admin" | "member" (missing without a family)
     typ        "access"; user-service signs other tokens (OAuth state) with the same secret
+    iat        when it was issued
     exp        expiry time
 
-- 401: no token, or it is invalid or expired.
+- 401: no token, or it is invalid or expired, or it was issued before the user
+  left this family.
 - 403: the token is fine, but the user has no family, and budgets belong to families.
 
-The token is trusted until it expires: someone removed from a family keeps
-access until then (user-service issues tokens for 60 minutes by default).
+Leaving a family: a token says which family it is for, and it stays valid for 60
+minutes. So that a member who left (or was removed) can't keep using it, user-service
+announces `family_left`; app/consumer.py records it in `family_departures`, and a token
+for that family issued at or before the departure is rejected here. After rejoining,
+the member gets a newer token, which works. The gap left is the moment between leaving
+and the event arriving (normally well under a second; longer only if RabbitMQ is down).
 """
 from dataclasses import dataclass
 from typing import Annotated
@@ -21,9 +27,15 @@ from uuid import UUID
 import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.database import get_db
 from app.errors import ForbiddenError, UnauthorizedError
+from app.models import FamilyDeparture
+
+LEFT_FAMILY_DETAIL = "You are no longer a member of this family. Log in again."
 
 ALGORITHM = "HS256"
 ROLES = ("admin", "member")
@@ -42,6 +54,7 @@ class CurrentUser:
 
 def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    db: Annotated[Session, Depends(get_db)],  # the same session the endpoint gets
 ) -> CurrentUser:
     if credentials is None:
         raise UnauthorizedError("Missing bearer token")
@@ -64,4 +77,14 @@ def get_current_user(
 
     if family_id is None:
         raise ForbiddenError("Create or join a family first, then log in again")
+
+    left_at = db.scalar(select(FamilyDeparture.left_at).where(
+        FamilyDeparture.user_id == user_id, FamilyDeparture.family_id == family_id,
+    ))
+    if left_at is not None:
+        issued_at = claims.get("iat")
+        # iat is in whole seconds, so a token from the same second as the departure counts
+        # as older. Without iat we can't tell, so the token is refused too.
+        if not isinstance(issued_at, int | float) or issued_at <= left_at.timestamp():
+            raise UnauthorizedError(LEFT_FAMILY_DETAIL)
     return CurrentUser(user_id=user_id, family_id=family_id, role=claims["role"])

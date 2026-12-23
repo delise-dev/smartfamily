@@ -14,10 +14,10 @@ All endpoints except `/health` and `/metrics` require the header `Authorization:
 
 The user and the family always come from the token, never from the request body. Every family member may view and change everything in the family's budgets; the role (`admin` / `member`) makes no difference here yet.
 
-- `401`: no token, or it is invalid or expired. Log in again, or get a new one with user-service's `POST /auth/refresh` before it expires.
+- `401`: no token, or it is invalid or expired, or the user has left this family since the token was issued. Log in again, or get a new one with user-service's `POST /auth/refresh` before it expires.
 - `403`: the token is valid, but its user has no family.
 
-We check the token ourselves and trust it until it expires (60 minutes by default). So someone removed from a family can still use our service until their token expires.
+We check the token ourselves, without calling user-service. When a member leaves a family or is removed, user-service sends the `family_left` event; from then on, every token of that member for that family issued before they left gets `401` (`"You are no longer a member of this family. Log in again."`). A token issued after they rejoin works as usual. See [EVENTS.md](EVENTS.md#consumed-by-budget-service).
 
 ## Endpoints
 
@@ -235,7 +235,7 @@ Only `version` is required; `amount` defaults to the planned amount and `spent_a
 
 | Code | When |
 |------|------|
-| 401 | missing or invalid token |
+| 401 | missing or invalid token, or issued before the user left the family |
 | 403 | the user has no family yet |
 | 404 | not found (or belongs to another family) |
 | 409 | `version` is stale (someone else already changed the record), or a category name is taken |
