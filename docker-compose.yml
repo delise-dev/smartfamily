@@ -199,6 +199,18 @@ services:
     networks:
       - smartfamily-net
 
+  # Web app + gateway: serves the pages and proxies /api/<service>/ to the services
+  frontend:
+    build: ./frontend
+    container_name: smartfamily-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - user-service
+      - budget-service
+    networks:
+      - smartfamily-net
+
 volumes:
   user_db_data:
   shopping_db_data:
