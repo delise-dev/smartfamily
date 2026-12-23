@@ -1,6 +1,6 @@
 # Architecture
 
-> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log, events and metrics (stages 5–7), tests (stage 8), planned expenses (stage 9). JWT is still a design.
+> Implemented: database, budgets, categories, expenses, balance and report (stages 1–3), audit log, events and metrics (stages 5–7), tests (stage 8), planned expenses (stage 9), JWT (stage 4).
 
 ## Place in the system
 
@@ -29,7 +29,7 @@ budget-service/
 ├── app/
 │   ├── config.py        # settings from environment variables
 │   ├── database.py      # PostgreSQL connection, session per request
-│   ├── auth.py          # current user (stub now, JWT in stage 4)
+│   ├── auth.py          # current user, from the JWT
 │   ├── dependencies.py  # shared FastAPI dependencies (DbSession, User)
 │   ├── errors.py        # domain errors and their HTTP responses
 │   ├── models.py        # tables (SQLAlchemy)
@@ -52,7 +52,7 @@ Routers only accept requests and return responses; calculations and rules live i
 ## Key decisions
 
 ### Authorization
-The service validates the JWT signature itself and reads `user_id`, `family_id` and the role from the token. It does not call `user-service` for this. A request can only see its own family's data; for another family's budget we return `404`, so we don't reveal that it exists.
+The service validates the JWT signature itself and reads `user_id`, `family_id` and the role from the token. It does not call `user-service` for this: both share `JWT_SECRET` (HS256). The price is that a token stays valid until it expires, even if the user has just been removed from the family. A request can only see its own family's data; for another family's budget we return `404`, so we don't reveal that it exists.
 
 ### Concurrent editing
 Every family member can edit the budget, so we use optimistic locking:

@@ -2,9 +2,9 @@
 
 The family budget service of the SmartFamily project.
 
-> **Status:** budgets, categories, expenses, balance, report, the audit log, RabbitMQ events and Prometheus metrics work (stages 1–3 and 5–7 of the [roadmap](docs/ROADMAP.md)), covered by pytest tests (stage 8). Planned and monthly expenses work too (stage 9). JWT is still planned.
+> **Status:** budgets, categories, expenses, balance, report, the audit log, RabbitMQ events and Prometheus metrics work (stages 1–3 and 5–7 of the [roadmap](docs/ROADMAP.md)), covered by pytest tests (stage 8). Planned and monthly expenses work too (stage 9). Requests are authorized with the JWT from user-service (stage 4).
 >
-> Until JWT is added, requests act as a test user. To act as another family, send the `X-Family-Id` header (any UUID); see [API.md](docs/API.md#authorization-for-now).
+> To use the API you need a token from user-service; see [API.md](docs/API.md#authorization).
 
 ## Responsibilities
 
@@ -26,7 +26,7 @@ cp .env.example .env      # if you don't have a .env yet
 docker compose up --build budget-service
 ```
 
-If you already have a `.env`, add the `BUDGET_DB_*` variables from `.env.example` to it.
+If you already have a `.env`, add the `BUDGET_DB_*` variables and `JWT_SECRET` from `.env.example` to it.
 
 Database migrations (Alembic) run automatically when the container starts.
 
@@ -42,8 +42,11 @@ Database migrations (Alembic) run automatically when the container starts.
 | `BUDGET_DB_NAME`     | `DB_NAME`            | database name     |
 | `RABBITMQ_USER`      | `RABBITMQ_USER`      | RabbitMQ user (shared with the `rabbitmq` container) |
 | `RABBITMQ_PASS`      | `RABBITMQ_PASSWORD`  | RabbitMQ password |
+| `JWT_SECRET`         | `JWT_SECRET`         | checks the login tokens |
 
-`DB_HOST`, `DB_PORT` and `RABBITMQ_HOST` are set directly in `docker-compose.yml`. Without `RABBITMQ_HOST`, events are switched off and the rest of the service works as usual. JWT variables will be added together with the code that uses them.
+`DB_HOST`, `DB_PORT` and `RABBITMQ_HOST` are set directly in `docker-compose.yml`. Without `RABBITMQ_HOST`, events are switched off and the rest of the service works as usual.
+
+`JWT_SECRET` must be the same as in user-service, which signs the tokens. It is required and must have at least 32 characters; otherwise the service refuses to start.
 
 - Metrics: http://localhost:8002/metrics (Prometheus scrapes them as the `budget-service` job)
 - Grafana dashboard: http://localhost:3000 → Dashboards → SmartFamily → **Budget service** (user and password from `.env`; start it with `docker compose up -d grafana`)
@@ -71,6 +74,7 @@ Useful variants: `pytest tests/test_events.py` (one file), `pytest -k audit` (by
 | File | What it covers |
 |------|----------------|
 | `test_budgets.py`, `test_categories.py`, `test_expenses.py` | CRUD, validation, `409` on a stale `version` (also two requests at once), other families get `404` |
+| `test_auth.py` | every endpoint needs a token; invalid, expired and forged tokens get `401`, no family gets `403` |
 | `test_reports.py` | `/balance` and `/report` sums |
 | `test_planned.py` | planned expenses: CRUD, pay and skip, monthly, carry-over, `409` on a stale `version` (also two payments at once), balance, audit |
 | `test_audit.py` | what is logged and what isn't, history after deleting a budget |

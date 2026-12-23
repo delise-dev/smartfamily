@@ -15,6 +15,7 @@ TEST_DB = os.environ.get("TEST_DB_NAME", f"{BASE_DB}_test")
 if TEST_DB == BASE_DB:
     raise RuntimeError("TEST_DB_NAME must differ from DB_NAME: tests empty the tables")
 os.environ["DB_NAME"] = TEST_DB
+os.environ["JWT_SECRET"] = "test-only-secret-with-enough-length-0123456789"
 os.environ.pop("RABBITMQ_HOST", None)  # events off (see app/events.py)
 
 from collections.abc import Callable, Iterator  # noqa: E402
@@ -32,6 +33,7 @@ from app import events  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.database import engine  # noqa: E402
 from main import app  # noqa: E402
+from tests.helpers import DEFAULT_USER  # noqa: E402
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
 TABLES = "audit_log, planned_expenses, expenses, categories, budgets"
@@ -70,7 +72,7 @@ def clean_tables() -> Iterator[None]:
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    with TestClient(app) as c:
+    with TestClient(app, headers=DEFAULT_USER) as c:
         yield c
 
 

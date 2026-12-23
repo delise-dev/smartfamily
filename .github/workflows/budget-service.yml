@@ -55,6 +55,7 @@ jobs:
       DB_USER: budget_user
       DB_PASSWORD: budget_pass
       DB_NAME: budget_db
+      JWT_SECRET: ci-only-secret-with-enough-length-0123456789
 
     steps:
       - uses: actions/checkout@v7
