@@ -1,169 +1,234 @@
-# SmartFamily — гайд для команды (что делать и как работать с Git)
+**English** · [Українська](README.uk.md)
 
-База проекта и `shopping-service` уже подняты и лежат в репозитории. Ниже — план, как развернуть проект у себя, поднять свои сервисы и не сломать друг другу код.
+# SmartFamily
 
----
+A shared family budget and shopping planner, built as three independent microservices. A
+university project for the *Microservice Architecture* course.
 
-## 1. Старт: скачайте проект и проверьте запуск
+Families, couples and flatmates usually plan purchases in one place (a chat, notes) and track
+spending in another, so purchases get duplicated and the budget gets overspent. SmartFamily keeps
+the budget, the spending and the shopping lists in one system that every family member can use.
 
-Заранее должны быть установлены **Git** и **Docker Desktop** (запустите его перед стартом).
-
-1. Склонируйте репозиторий:
-   ```bash
-   git clone https://github.com/delise-dev/smartfamily.git
-   cd smartfamily
-   ```
-2. Создайте локальный `.env` из шаблона:
-   ```bash
-   cp .env.example .env
-   ```
-   *(или просто скопируйте файл `.env.example` руками и переименуйте в `.env`)*
-3. Поднимите проект и проверьте, что всё живое:
-   ```bash
-   docker compose up --build
-   ```
-4. Откройте в браузере `http://localhost:8003/health` — должен вернуться JSON:
-   ```json
-   {"status": "ok", "service": "shopping-service"}
-   ```
-   Остановить контейнеры: `Ctrl + C`.
+| | |
+|---|---|
+| **Stack** | Python 3.12, FastAPI, PostgreSQL 16 (one database per service), RabbitMQ, Prometheus, Grafana, nginx, Docker Compose |
+| **Principles** | High cohesion (one business area per service), low coupling (services talk only through APIs and events, never through each other's databases), secure by design (bcrypt, JWT, per-family data isolation) |
+| **Runs** | locally, with one command; no public domain |
 
 ---
 
-## 2. Ваша задача: сделайте свои сервисы
+## Quick start
 
-Как готовый шаблон берите папку `services/shopping-service/` — делайте по аналогии с ней.
+You need **Git** and **Docker Desktop** (start it first).
 
-**Что нужно сделать каждому для своего сервиса (`user-service` и `budget-service`):**
-1. Создать папку внутри `services/`:
-   - `services/user-service/` — внешний порт **`8001`**
-   - `services/budget-service/` — внешний порт **`8002`**
-   - `services/shopping-service/` — внешний порт **`8003`** *(уже готов)*
-2. Положить внутрь минимальный каркас:
-   - `Dockerfile`
-   - `requirements.txt`
-   - `main.py` с рабочим эндпоинтом `/health` (и дальше — ваша бизнес-логика и эндпоинты).
-3. Добавить в общий `docker-compose.yml` **свой сервис** и **свою отдельную БД PostgreSQL** (у каждого микросервиса своя изолированная база).
-   - *Важно по портам:* внутри контейнеров FastAPI везде может висеть на `8000`, но наружу пробрасываем разные порты (`8001:8000`, `8002:8000`, `8003:8000`). Если пробрасываете наружу порты Postgres — тоже берите разные (например, `5432`, `5433`, `5434`), чтобы Docker не ругался на конфликт.
-4. Все новые переменные окружения для вашей БД (типа `USER_DB_USER`, `BUDGET_DB_PASSWORD`) прописать у себя в `.env` и **обязательно продублировать с заглушками в `.env.example`**.
+```bash
+git clone https://github.com/delise-dev/smartfamily.git
+cd smartfamily
+cp .env.example .env          # local settings and passwords; never commit .env
+docker compose up --build     # first start takes a few minutes
+```
 
-## Архитектура системы
+Wait until `docker compose ps` shows the services as `healthy`, then open:
+
+| What | Address | Notes |
+|------|---------|-------|
+| **Web app** | http://localhost:8080 | start here |
+| user-service API (Swagger) | http://localhost:8001/docs | accounts, login, families |
+| budget-service API (Swagger) | http://localhost:8002/docs | budgets, expenses, reports |
+| shopping-service API (Swagger) | http://localhost:8003/docs | shopping lists; demo page at http://localhost:8003 |
+| RabbitMQ | http://localhost:15672 | login: `RABBITMQ_USER` / `RABBITMQ_PASS` from `.env` |
+| Prometheus | http://localhost:9090 | |
+| Grafana | http://localhost:3000 | login: `GRAFANA_USER` / `GRAFANA_PASSWORD` from `.env` |
+
+Stop with `Ctrl + C` or `docker compose down`. To wipe all data and start clean:
+`docker compose down -v` (deletes the databases).
+
+### Try it in two minutes
+
+1. Open http://localhost:8080, register, and create a family.
+2. Create the first budget, for example 20 000 грн for this month, and add a category.
+3. Add a few expenses. The balance, the category bars and "Хто скільки витратив" update immediately.
+4. On **Сім'я**, create an invite code. In another browser (or a private window), register a second
+   person and join with the code.
+5. Add an expense as the second person. Within 30 seconds it appears on the first person's
+   screen, and **Історія змін** shows who changed what.
+
+### Using the API directly
+
+1. In http://localhost:8001/docs: `POST /auth/register`, then `POST /auth/login`.
+2. `POST /families` returns a **new** token that contains your family. Use this one from now on.
+3. In http://localhost:8002/docs click **Authorize** and paste the token.
+
+---
+
+## What it does
+
+| Service | Port | Owns | Main features |
+|---------|------|------|---------------|
+| [user-service](services/user-service/README.md) | 8001 | accounts, families, roles | registration and login (bcrypt, JWT), Google / Facebook login, profile, families with invite codes, roles admin / member |
+| [budget-service](services/budget-service/README.md) | 8002 | budgets, categories, expenses, planned expenses, audit log | budget per period with a total limit and limits per category, expenses, balance and report (by category and by member), limit warnings, planned and monthly payments, conflict control with record versions, change history |
+| shopping-service | 8003 | shopping lists and items | lists and items with prices and "purchased" status, list totals, suggestions based on past purchases, reminder times |
+| [frontend](frontend/README.md) | 8080 | — | web app and API gateway: login, family, budget page with live refresh |
+
+Every service checks the JWT itself with the shared `JWT_SECRET`; no service calls user-service
+to check a token. Services refer to each other's data only by id (`user_id`, `family_id`).
+
+## Architecture
 
 ```mermaid
 flowchart TB
-    subgraph External["External Access"]
-        CLIENT(["Clients / Telegram Bot<br/>HTTP REST API"])
-        DEV(["Developer / Admin<br/>Web Browser"])
+    subgraph External["Clients"]
+        WEB(["Browser<br/>web app"])
+        DEV(["Developer<br/>Swagger, admin UIs"])
+        BOT(["Telegram bot<br/>(planned)"])
     end
 
-    subgraph Docker["Docker Host — network: smartfamily-net (bridge)"]
-        subgraph Services["Microservices Layer (Python / FastAPI)"]
-            US["user-service<br/>FastAPI<br/>8001 → 8000"]
-            BS["budget-service<br/>FastAPI + Alembic<br/>8002 → 8000"]
-            SS["shopping-service<br/>FastAPI<br/>8003 → 8000"]
+    subgraph Docker["Docker Compose — network smartfamily-net"]
+        GW["frontend<br/>nginx gateway<br/>8080 → 80"]
+
+        subgraph Services["Microservices (Python / FastAPI)"]
+            US["user-service<br/>8001 → 8000"]
+            BS["budget-service<br/>8002 → 8000"]
+            SS["shopping-service<br/>8003 → 8000"]
         end
 
-        subgraph DBs["Isolated Databases (Database per Service)"]
-            UDB[("user-db<br/>PostgreSQL 16<br/>:5432 | vol: user_db_data")]
-            BDB[("budget-db<br/>PostgreSQL 16<br/>:5432 | vol: budget_db_data")]
-            SDB[("shopping-db<br/>PostgreSQL 16<br/>:5432 | vol: shopping_db_data")]
+        subgraph DBs["Database per service"]
+            UDB[("user-db<br/>PostgreSQL 16")]
+            BDB[("budget-db<br/>PostgreSQL 16")]
+            SDB[("shopping-db<br/>PostgreSQL 16")]
         end
 
-        subgraph Broker["Event Bus / Message Broker"]
-            RMQ[["rabbitmq<br/>RabbitMQ 4 Management<br/>AMQP :5672 | UI :15672"]]
-        end
+        RMQ[["rabbitmq<br/>exchange smartfamily.events"]]
 
-        subgraph Monitoring["Monitoring & Observability"]
-            PROM["prometheus<br/>Prometheus<br/>9090 → 9090 | prometheus.yml"]
-            GRAF["grafana<br/>Grafana<br/>3000 → 3000 | vol: grafana_data"]
+        subgraph Monitoring["Monitoring"]
+            PROM["prometheus :9090"]
+            GRAF["grafana :3000"]
         end
     end
 
-    %% Client requests
-    CLIENT -->|"REST :8001"| US
-    CLIENT -->|"REST :8002"| BS
-    CLIENT -->|"REST :8003"| SS
+    WEB -->|"HTTP :8080"| GW
+    GW -->|"/api/user/"| US
+    GW -->|"/api/budget/"| BS
+    GW -->|"/api/shopping/"| SS
+    DEV -->|"Swagger :8001-8003"| Services
+    BOT -.->|"REST (planned)"| SS
 
-    %% Service to own DB
-    US -->|"SQL :5432"| UDB
-    BS -->|"SQL :5432"| BDB
-    SS -->|"SQL :5432"| SDB
+    US --> UDB
+    BS --> BDB
+    SS --> SDB
 
-    %% Async events via RabbitMQ
-    SS -->|"AMQP :5672<br/>item_purchased"| RMQ
-    RMQ -->|"AMQP :5672<br/>consume expense"| BS
-    US -.->|"AMQP :5672<br/>user events"| RMQ
+    US -.->|"user_created, family_*"| RMQ
+    BS -.->|"expense_added, budget_limit_*"| RMQ
+    SS -.->|"item_purchased"| RMQ
+    SS -.->|"GET /balance (planned)"| BS
 
-    %% Metrics scraping & visualization
-    PROM -.->|"Scrape /metrics :8000"| US
-    PROM -.->|"Scrape /metrics :8000"| BS
-    PROM -.->|"Scrape /metrics :8000"| SS
-    GRAF -->|"PromQL<br/>http://prometheus:9090"| PROM
+    PROM -.->|"scrape /metrics"| Services
+    GRAF -->|"PromQL"| PROM
 
-    %% Admin UIs
-    DEV -->|"UI :3000"| GRAF
-    DEV -->|"UI :9090"| PROM
-    DEV -->|"UI :15672"| RMQ
-
-    %% Styling (readable on both white report pages and dark GitHub theme)
     classDef client fill:#f3f4f6,stroke:#4b5563,stroke-width:2px,color:#111827
+    classDef gateway fill:#ccfbf1,stroke:#0d9488,stroke-width:2px,color:#134e4a
     classDef service fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
     classDef db fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
     classDef broker fill:#ffedd5,stroke:#ea580c,stroke-width:2px,color:#7c2d12
     classDef mon fill:#f3e8ff,stroke:#9333ea,stroke-width:2px,color:#581c87
 
-    class CLIENT,DEV client
+    class WEB,DEV,BOT client
+    class GW gateway
     class US,BS,SS service
     class UDB,BDB,SDB db
     class RMQ broker
     class PROM,GRAF mon
 ```
 
-## 3. Работа с разными ветками (важно!)
+Dashed lines are asynchronous connections or parts that are still planned.
 
-**Главное правило:** напрямую в `main` никто не пушит. `main` — это стабильная ветка, где всё гарантированно собирается и работает. Каждый пилит свою часть в отдельной ветке, чтобы мы не перетёрли друг другу `docker-compose.yml` и код.
+### Events (RabbitMQ)
 
-### Как начать работу
-1. Подтяните свежую версию `main`:
-   ```bash
-   git checkout main
-   git pull origin main
-   ```
-2. Создайте свою ветку и сразу переключитесь на неё:
-   ```bash
-   git checkout -b feat/user-service
-   ```
-   *(для сервиса бюджета — `feat/budget-service`; под новые фичи делайте ветки по такому же принципу, например `feat/budget-crud`)*
+All services publish JSON events to one topic exchange, `smartfamily.events`; the routing key is
+the event name. Publishing never blocks a request: if RabbitMQ is down, the request still succeeds.
 
-### Как залить готовый кусок в общий проект
-1. Отправьте свою ветку на GitHub:
-   ```bash
-   git push -u origin feat/user-service
-   ```
-   *(в следующие разы в этой же ветке хватит просто `git push`)*
-2. Зайдите в репозиторий на GitHub, нажмите **Compare & pull request** и создайте Pull Request в `main` — проверим, нет ли конфликтов, и вольём.
+| Event | Published by | Details |
+|-------|--------------|---------|
+| `user_created`, `family_created`, `family_joined`, `family_left` | user-service | [EVENTS.md](services/user-service/docs/EVENTS.md) |
+| `expense_added`, `budget_limit_warning` (80%), `budget_limit_exceeded` | budget-service | [EVENTS.md](services/budget-service/docs/EVENTS.md) |
+| `item_purchased` | shopping-service | — |
+
+### Monitoring
+
+Every service exposes `/metrics`; Prometheus scrapes them every 15 s
+([prometheus.yml](monitoring/prometheus.yml)). Grafana opens with ready dashboards for
+user-service and budget-service.
 
 ---
 
-## 4. Как коммитить
+## Development
 
-Перед каждым коммитом проверяйте, что не прицепилось ничего лишнего:
-```bash
-git status
-git add .
-git commit -m "feat: init user-service"
+### Repository layout
+
+```
+services/
+  user-service/       accounts, families, JWT           (README, docs/)
+  budget-service/     budgets, expenses, reports        (README, docs/)
+  shopping-service/   shopping lists
+frontend/             web app + nginx gateway           (README)
+monitoring/           Prometheus config, Grafana dashboards
+.github/workflows/    CI: tests per service
+docker-compose.yml    everything that runs locally
+.env.example          template for .env
 ```
 
-### Формат коммитов (Conventional Commits)
-Пишем коротко на английском с префиксом:
-- `feat:` — новая функция или эндпоинт (`feat: add shopping list CRUD`)
-- `fix:` — исправление бага (`fix: database connection string`)
-- `chore:` — конфиги, Docker, зависимости, документация (`chore: add rabbitmq to docker-compose`)
+### Running one service
 
----
+```bash
+docker compose up --build budget-service     # starts its database and RabbitMQ too
+```
 
-## 5. Важное правило про `.env`
+Each service runs on port `8000` inside its container and is published on its own port outside
+(`8001`, `8002`, `8003`). Databases are not published.
 
-Файл `.env` добавлен в `.gitignore` и живёт **только на вашем компьютере**. Если вы добавили в него новые переменные для своего сервиса или базы — допишите их названия с пустыми/тестовыми заглушками в `.env.example`, чтобы проект не падал у остальных.
+### Tests and CI
 
-**Никогда не добавляйте `.env` в Git!!!**
+- **budget-service** and **user-service**: pytest against a real PostgreSQL, in a separate
+  `<name>_test` database, so your local data is safe. Commands are in each service's README.
+- **shopping-service**: tests in `services/shopping-service/tests/`, not in CI yet.
+- **CI** (GitHub Actions) runs on every pull request into `main`. The check named `test` is
+  required for merging. Don't add a `paths:` filter to a workflow: a pull request that doesn't
+  match it would wait forever for the required check.
+
+### Git workflow
+
+Nobody pushes to `main` directly; `main` must always build and run.
+
+```bash
+git checkout main && git pull origin main
+git checkout -b feat/budget-reports          # one branch per feature
+# ...work, commit...
+git push -u origin feat/budget-reports
+```
+
+Then open a pull request into `main` on GitHub. Merge after the `test` check is green.
+
+**Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org/), short and
+in English:
+
+- `feat:` a new feature or endpoint (`feat: add shopping list CRUD`)
+- `fix:` a bug fix (`fix: database connection string`)
+- `chore:` config, Docker, dependencies (`chore: add rabbitmq to docker-compose`)
+- `docs:` documentation only
+
+### Environment variables
+
+`.env` lives only on your computer and is in `.gitignore`. **Never commit `.env`.** When you add a
+variable, also add it to `.env.example` with a placeholder value, or the project won't start for
+everyone else. `JWT_SECRET` must be the same for every service.
+
+### Adding a service
+
+Use `services/budget-service/` or `services/user-service/` as the template:
+
+1. Its own folder in `services/`, its own PostgreSQL database, the next free port.
+2. `GET /health` (checks its database, returns 503 if it's down) and `GET /metrics`.
+3. JWT check with the shared `JWT_SECRET`; `user_id` and `family_id` come from the token.
+4. Add it to `docker-compose.yml`, `monitoring/prometheus.yml` and the gateway in
+   `frontend/nginx.conf`.
+5. A CI workflow in `.github/workflows/` with a job named `test` and no `paths:` filter.
