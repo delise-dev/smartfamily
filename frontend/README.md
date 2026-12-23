@@ -27,7 +27,7 @@ person. They register and enter the code on the start screen.
 |--------|--------------|----------|
 | Login / registration | email and password; after registering you are logged in right away | user |
 | Start | create a family or join one with an invite code | user |
-| Бюджет | balance, add an expense, expenses list, categories with limits, planned expenses (pay / skip) | budget, user (member names) |
+| Бюджет | balance, add and edit expenses, expenses list, categories with limits, planned expenses (pay / skip), who spent how much, change history | budget, user (member names) |
 | Сім'я | members and roles; invite codes for admins | user |
 
 No build step and no dependencies: plain HTML, CSS and ES modules.
@@ -50,6 +50,13 @@ No build step and no dependencies: plain HTML, CSS and ES modules.
 - **Errors.** A service that is down shows "<service> зараз недоступний" with a retry button; the
   other pages keep working. A `409` (someone else changed the record first) reloads the data and
   says so.
+- **Editing.** An expense is edited in place; only changed fields are sent, with the `version`
+  that was on screen. Escape cancels.
+- **Auto-refresh.** The budget page checks for changes every 30 seconds and when the tab is
+  opened again, and redraws only if something changed ("Бюджет оновлено"). It waits while you
+  are typing in a form or editing an expense, so nothing you typed is lost.
+- **Change history** reads the audit log (`GET /budgets/{id}/audit`), 20 entries at a time, and
+  describes each change in words: who, when, which fields from what to what.
 - **Text from users** is always inserted as text, never as HTML.
 - **Dark mode** follows the system setting.
 
@@ -57,5 +64,5 @@ No build step and no dependencies: plain HTML, CSS and ES modules.
 
 - Shopping lists: shopping-service has no login check and uses numeric `family_id`, so it can't be
   linked to a family yet.
-- Editing expenses and budgets, the audit log, and the report by member exist in the API but
-  not in the UI.
+- Editing budgets, categories and planned expenses, and carrying monthly payments over to a new
+  budget, exist in the API but not in the UI.

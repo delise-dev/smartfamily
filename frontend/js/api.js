@@ -115,6 +115,9 @@ export const budget = {
   addCategory: (id, data) => request("budget", `/budgets/${id}/categories`, { method: "POST", body: data }),
   expenses: (id, params = {}) => request("budget", `/budgets/${id}/expenses${q(params)}`),
   addExpense: (id, data) => request("budget", `/budgets/${id}/expenses`, { method: "POST", body: data }),
+  updateExpense: (id, expenseId, data) =>
+    request("budget", `/budgets/${id}/expenses/${expenseId}`, { method: "PATCH", body: data }),
+  audit: (id, params = {}) => request("budget", `/budgets/${id}/audit${q(params)}`),
   deleteExpense: (id, expenseId) => request("budget", `/budgets/${id}/expenses/${expenseId}`, { method: "DELETE" }),
   planned: (id, params = {}) => request("budget", `/budgets/${id}/planned-expenses${q(params)}`),
   addPlanned: (id, data) => request("budget", `/budgets/${id}/planned-expenses`, { method: "POST", body: data }),

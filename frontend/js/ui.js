@@ -57,6 +57,10 @@ export function parseAmount(text) {
   return Number(value).toFixed(2);
 }
 
+const percentFormat = new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 1 });
+/** 59.5 -> "59,5%" */
+export const percent = (value) => `${percentFormat.format(value)}%`;
+
 export function percentWidth(percent) {
   return `${Math.max(0, Math.min(100, percent))}%`;
 }
@@ -107,9 +111,9 @@ export function loading(text = "Завантаження…") {
   return el("p", { class: "page-status", "aria-busy": "true" }, text);
 }
 
-/** A progress bar for "used percent" (0..∞): warn from 80%, over above 100%. */
-export function meter(percent, { thin = false, label } = {}) {
-  const state = percent > 100 ? "over" : percent >= 80 ? "warn" : "";
+/** A progress bar for "used percent" (0..∞): warn from 80%, over above 100%; `neutral` for shares. */
+export function meter(percent, { thin = false, label, neutral = false } = {}) {
+  const state = neutral ? "" : percent > 100 ? "over" : percent >= 80 ? "warn" : "";
   const bar = el("span");
   bar.style.setProperty("width", percentWidth(percent));
   return el("div", {
