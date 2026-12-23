@@ -1,18 +1,14 @@
-# Tests for budget-service: runs on every PR into main that changes the service
-# (and on main after a merge). See "Tests" in services/budget-service/README.md.
+# Tests for budget-service: run on every PR into main (and on main after a merge).
+# No `paths` filter on purpose: `test` is a required check, and a PR that doesn't touch
+# the service would otherwise wait forever for a check that never starts.
+# See "Tests" in services/budget-service/README.md.
 name: budget-service
 
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "services/budget-service/**"
-      - ".github/workflows/budget-service.yml"
   push:
     branches: [main]
-    paths:
-      - "services/budget-service/**"
-      - ".github/workflows/budget-service.yml"
   workflow_dispatch: # "Run workflow" button in the Actions tab
 
 # A new push to the same PR cancels the run that is still going.
