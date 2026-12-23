@@ -48,7 +48,9 @@ No build step and no dependencies: plain HTML, CSS and ES modules.
 - **Family.** Creating or joining a family returns a new token that contains `family_id`; the app
   switches to it immediately.
 - **Errors.** A service that is down shows "<service> зараз недоступний" with a retry button; the
-  other pages keep working. A `409` (someone else changed the record first) reloads the data and
+  other pages keep working. If **user-service** is down, the app still opens: it takes the user and family
+  ids from the token (every service checks the token itself), shows the budget page with a banner,
+  and leaves out only member names and the Сім'я page. "Спробувати ще раз" reloads once it's back. A `409` (someone else changed the record first) reloads the data and
   says so.
 - **Editing.** An expense is edited in place; only changed fields are sent, with the `version`
   that was on screen. Escape cancels.

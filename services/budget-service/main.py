@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from app.consumer import consumer
 from app.database import engine
 from app.errors import register_exception_handlers
 from app.events import publisher
@@ -15,7 +16,9 @@ from app.routers import audit, budgets, categories, expenses, planned, reports
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     publisher.start()  # background thread that sends events to RabbitMQ
+    consumer.start()  # background thread that receives events from other services
     yield
+    consumer.stop()
     publisher.stop()  # sends what is left, for a few seconds
 
 

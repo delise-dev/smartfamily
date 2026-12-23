@@ -16,15 +16,21 @@ let expiredHandler = () => {};
 // Fallback when localStorage is blocked (some private modes): the token then lasts for this page only.
 let memoryToken = null;
 
-/** Seconds until the token expires (negative if expired, null if unreadable). */
-function secondsLeft(token) {
+/** The token's claims (sub, family_id, role, exp), or null if unreadable. Not verified:
+ * only the services can check the signature. Used for display and the expiry timer. */
+function decode(token) {
   try {
     const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const { exp } = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, "=")));
-    return exp - Date.now() / 1000;
+    return JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, "=")));
   } catch {
     return null;
   }
+}
+
+/** Seconds until the token expires (negative if expired, null if unreadable). */
+function secondsLeft(token) {
+  const exp = decode(token)?.exp;
+  return typeof exp === "number" ? exp - Date.now() / 1000 : null;
 }
 
 export const session = {
@@ -38,6 +44,11 @@ export const session = {
   secondsLeft() {
     const token = this.current();
     return token ? secondsLeft(token) : null;
+  },
+  /** Who the token is for: { sub, family_id, role }, or null. */
+  claims() {
+    const token = this.current();
+    return token ? decode(token) : null;
   },
   set(token) {
     memoryToken = token;

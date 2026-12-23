@@ -14,6 +14,7 @@ const REFRESH_BEFORE = 10 * 60; // seconds left on the token when we ask for a n
 
 let profile = null;
 let family = null;
+let degraded = false; // user-service is down: the page runs on what the token says
 
 function showLogin(notice) {
   profile = null;
@@ -32,13 +33,23 @@ session.onExpired(() => showLogin("Сесія закінчилась. Увійд
 async function boot() {
   if (!session.current()) { showLogin(); return; }
   mount(app, el("main", { class: "page" }, loading()));
+  degraded = false;
   try {
     profile = await users.me();
     family = profile.family_id ? await users.family() : null;
   } catch (error) {
     if (error.status === 401) return; // onExpired already showed the login screen
-    mount(app, el("main", { class: "page" }, errorBox(error.message, boot)));
-    return;
+    // user-service is down, but every service checks the token itself: the token says who
+    // we are and which family, which is enough for the budget page. Only names are missing.
+    const claims = session.claims();
+    if ((error.status === 0 || error.status >= 500) && claims?.sub && claims.family_id) {
+      profile = { id: claims.sub, full_name: null, family_id: claims.family_id, role: claims.role };
+      family = { id: claims.family_id, name: null };
+      degraded = true;
+    } else {
+      mount(app, el("main", { class: "page" }, errorBox(error.message, boot)));
+      return;
+    }
   }
   if (!family) {
     document.title = "Сім'я · SmartFamily";
@@ -59,7 +70,7 @@ async function boot() {
 function render() {
   if (!ROUTES[location.hash]) { history.replaceState(null, "", "#/budget"); }
   const route = ROUTES[location.hash];
-  document.title = `${route.title} · ${family.name} · SmartFamily`;
+  document.title = [route.title, family.name, "SmartFamily"].filter(Boolean).join(" · ");
 
   const page = el("main", { class: "page", id: "main" });
   mount(app,
@@ -74,11 +85,16 @@ function render() {
             el("a", { href: hash, "aria-current": hash === location.hash ? "page" : null }, r.title)),
         ),
         el("div", { class: "user" },
-          el("span", { class: "user-name" }, profile.full_name),
+          profile.full_name ? el("span", { class: "user-name" }, profile.full_name) : null,
           el("button", { class: "btn btn-small btn-quiet", type: "button", onclick: logout }, "Вийти"),
         ),
       ),
     ),
+    degraded ? el("div", { class: "degraded", role: "status" },
+      el("div", { class: "degraded-inner" },
+        el("span", {}, "Сервіс користувачів зараз недоступний: імена учасників і сторінка «Сім'я» не працюють. Бюджет працює як завжди."),
+        el("button", { class: "btn btn-small", type: "button", onclick: boot }, "Спробувати ще раз"),
+      )) : null,
     page,
   );
   route.view(page, { profile, family });
