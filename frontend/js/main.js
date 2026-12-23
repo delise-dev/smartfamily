@@ -28,7 +28,11 @@ function logout() {
   showLogin();
 }
 
-session.onExpired(() => showLogin("Сесія закінчилась. Увійдіть ще раз."));
+// budget-service answers this when the user was removed from the family (see its app/auth.py).
+const LEFT_FAMILY = "You are no longer a member of this family";
+session.onExpired((detail) => showLogin(detail.startsWith(LEFT_FAMILY)
+  ? "Ви більше не учасник цієї сім'ї. Увійдіть ще раз."
+  : "Сесія закінчилась. Увійдіть ще раз."));
 
 async function boot() {
   if (!session.current()) { showLogin(); return; }

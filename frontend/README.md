@@ -44,7 +44,8 @@ No build step and no dependencies: plain HTML, CSS and ES modules.
 
 - **Token.** Stored in `localStorage`, renewed through `POST /auth/refresh` when less than
   10 minutes are left. If a service answers `401`, the app returns to the login screen with
-  "Сесія закінчилась".
+  "Сесія закінчилась", or with "Ви більше не учасник цієї сім'ї" if budget-service says the user
+  was removed from the family.
 - **Family.** Creating or joining a family returns a new token that contains `family_id`; the app
   switches to it immediately.
 - **Errors.** A service that is down shows "<service> зараз недоступний" with a retry button; the

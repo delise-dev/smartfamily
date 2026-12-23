@@ -20,22 +20,22 @@ therefore be safe to run twice for the same event.
 
 Without RABBITMQ_HOST the consumer is disabled, like the publisher.
 """
-import json
 import logging
 import threading
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 import pika
 from pika.exceptions import AMQPError
 from prometheus_client import Counter, Gauge
-from pydantic import BaseModel, ValidationError
+from pydantic import AwareDatetime, BaseModel, ValidationError
 from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.config import settings
 from app.database import SessionLocal
-from app.services.families import delete_family_budgets
+from app.services.families import delete_family_budgets, record_departure
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +46,14 @@ MAX_RETRY_PAUSE = 30  # seconds
 
 # --- Handlers -----------------------------------------------------------------
 
+class Envelope(BaseModel):
+    """The common shape of every event (see docs/EVENTS.md)."""
+
+    event: str
+    occurred_at: AwareDatetime  # with a timezone; user-service sends UTC
+    data: dict[str, Any]
+
+
 class FamilyLeft(BaseModel):
     """`family_left` from user-service: a member left or was removed."""
 
@@ -54,17 +62,21 @@ class FamilyLeft(BaseModel):
     family_deleted: bool  # true if it was the last member: the family no longer exists
 
 
-def on_family_left(data: dict[str, Any]) -> None:
+def on_family_left(data: dict[str, Any], occurred_at: datetime) -> None:
     event = FamilyLeft.model_validate(data)
-    if not event.family_deleted:
-        return  # the family still exists; the member's past expenses stay as they are
     with SessionLocal() as db:
-        deleted = delete_family_budgets(db, event.family_id, event.user_id)
-    log.info("Family %s was deleted: removed %d budget(s)", event.family_id, deleted)
+        # Tokens issued before this moment stop working for this family (app/auth.py).
+        record_departure(db, event.user_id, event.family_id, occurred_at)
+        deleted = 0
+        if event.family_deleted:  # the last member left: nobody can use its budgets again
+            deleted = delete_family_budgets(db, event.family_id, event.user_id)
+        db.commit()  # one transaction: both changes, or neither (then the event is retried)
+    log.info("Member %s left family %s%s", event.user_id, event.family_id,
+             f"; family deleted, removed {deleted} budget(s)" if event.family_deleted else "")
 
 
-# Event name (= routing key) -> handler. The queue is bound to exactly these keys.
-HANDLERS: dict[str, Callable[[dict[str, Any]], None]] = {
+# Event name (= routing key) -> handler(data, occurred_at). The queue is bound to exactly these keys.
+HANDLERS: dict[str, Callable[[dict[str, Any], datetime], None]] = {
     "family_left": on_family_left,
 }
 
@@ -90,11 +102,8 @@ def handle_message(event: str, body: bytes) -> str:
     if handler is None:
         return IGNORED
     try:
-        message = json.loads(body)
-        data = message["data"]
-        if not isinstance(data, dict):
-            raise TypeError("data must be an object")
-        handler(data)
+        envelope = Envelope.model_validate_json(body)
+        handler(envelope.data, envelope.occurred_at.astimezone(UTC))
     except (ValueError, KeyError, TypeError, ValidationError) as exc:  # bad JSON or bad fields
         log.error("Invalid %s message, moved to %s: %s", event, DEAD_QUEUE, exc)
         return INVALID

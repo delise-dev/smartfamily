@@ -36,7 +36,7 @@ from main import app  # noqa: E402
 from tests.helpers import DEFAULT_USER  # noqa: E402
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
-TABLES = "audit_log, planned_expenses, expenses, categories, budgets"
+TABLES = "audit_log, planned_expenses, expenses, categories, budgets, family_departures"
 
 
 def _recreate_test_database() -> None:

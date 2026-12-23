@@ -168,7 +168,7 @@ flowchart TB
 | Подія | Хто публікує | Хто отримує | Деталі |
 |-------|--------------|-------------|--------|
 | `user_created`, `family_created`, `family_joined` | user-service | — | [EVENTS.md](services/user-service/docs/EVENTS.md) |
-| `family_left` | user-service | **budget-service** (черга `budget-service.events`): коли сім'ю залишає останній учасник, видаляє її бюджети | [EVENTS.md](services/budget-service/docs/EVENTS.md#consumed-by-budget-service) |
+| `family_left` | user-service | **budget-service** (черга `budget-service.events`): старі токени учасника одразу перестають діяти; коли сім'ю залишає останній учасник, видаляє її бюджети | [EVENTS.md](services/budget-service/docs/EVENTS.md#consumed-by-budget-service) |
 | `expense_added`, `budget_limit_warning` (80%), `budget_limit_exceeded` | budget-service | — | [EVENTS.md](services/budget-service/docs/EVENTS.md) |
 | `item_purchased` | shopping-service | — | — |
 

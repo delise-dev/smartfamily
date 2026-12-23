@@ -165,3 +165,21 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class FamilyDeparture(Base):
+    """A member left a family (or was removed): from `family_left` events of user-service.
+
+    Tokens are checked without calling user-service, so a token issued before the
+    member left would otherwise keep working until it expires. app/auth.py rejects
+    tokens for this family issued at or before `left_at`; a token issued after the
+    member rejoins is newer, so it works. One row per member and family, with the
+    latest departure. Rows older than a day are deleted: by then every token issued
+    before the departure has expired (user-service issues them for 60 minutes).
+    """
+
+    __tablename__ = "family_departures"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    family_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
