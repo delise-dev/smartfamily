@@ -6,6 +6,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 REGISTRATIONS = Counter("user_registrations_total", "Accounts created with email and password.")
 LOGINS = Counter("user_logins_total", "Login attempts.", ["method", "result"])
+ACCOUNTS_DELETED = Counter("user_accounts_deleted_total", "Accounts deleted by their owners.")
 FAMILIES_CREATED = Counter("user_families_created_total", "Families created.")
 FAMILY_JOINS = Counter("user_family_joins_total", "Users who joined a family with an invite.")
 for _method in ("password", "google", "facebook"):

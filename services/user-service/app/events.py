@@ -47,7 +47,7 @@ PUBLISH_ERRORS = Counter(
 )
 # Create every label value at 0 up front, so graphs show 0 instead of "No data"
 # until the first event of a kind (or the first lost event) happens.
-for _event in ("user_created", "family_created", "family_joined", "family_left"):
+for _event in ("user_created", "family_created", "family_joined", "family_left", "user_deleted"):
     EVENTS_PUBLISHED.labels(_event)
 for _reason in ("queue_full", "shutdown"):
     EVENTS_DROPPED.labels(_reason)

@@ -11,6 +11,7 @@ Published to the shared `topic` exchange `smartfamily.events` (durable); the rou
 | `user_created` | an account is created (password or OAuth) | `user_id`, `full_name` |
 | `family_created` | `POST /families` | `family_id`, `name`, `created_by` |
 | `family_joined` | a user joins with an invite | `family_id`, `user_id`, `role` |
-| `family_left` | a member is removed or leaves | `family_id`, `user_id`, `family_deleted` (true if it was the last member) |
+| `family_left` | a member is removed or leaves, or deletes their account | `family_id`, `user_id`, `family_deleted` (true if it was the last member) |
+| `user_deleted` | a user deletes their account (sent after `family_left`, if they were in a family) | `user_id` |
 
 For budget-service: `family_created` is the moment to create a default budget (as its ROADMAP suggests); `family_left` / `family_deleted` can be used to clean up. Nothing is consumed by user-service.

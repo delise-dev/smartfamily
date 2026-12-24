@@ -101,3 +101,11 @@ def test_refresh_picks_up_the_new_family(client, signup):
     r = client.post("/auth/refresh", headers=person.h)
     claims = jwt.decode(r.json()["access_token"], settings.jwt_secret, algorithms=["HS256"])
     assert claims["role"] == "admin" and claims["family_id"]
+
+
+def test_swagger_has_the_authorize_button(client):
+    """Swagger UI ignores a plain `Authorization` header field, so the API must
+    declare bearer auth, otherwise protected endpoints can't be tried there."""
+    schema = client.get("/openapi.json").json()
+    assert schema["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"
+    assert schema["paths"]["/families"]["post"]["security"] == [{"HTTPBearer": []}]

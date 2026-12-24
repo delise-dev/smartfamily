@@ -6,9 +6,9 @@ The identity service of the SmartFamily project: accounts, login, profiles, fami
 
 - registration and login with email and password (bcrypt), JWT access tokens;
 - login with Google / Facebook (OAuth 2.0 authorization code flow);
-- user profile (name, Telegram id for the bot), password change;
+- user profile (name, Telegram id for the bot), password change, account deletion (needs the password; leaves the family first);
 - families: create a family (creator = admin), join with a one-time invite code, roles `admin` / `member`, remove members or leave;
-- events to RabbitMQ (`user_created`, `family_created`, `family_joined`, `family_left`) and Prometheus metrics.
+- events to RabbitMQ (`user_created`, `family_created`, `family_joined`, `family_left`, `user_deleted`) and Prometheus metrics.
 
 **Not responsible** for budgets or shopping lists. It never touches other services' databases.
 
