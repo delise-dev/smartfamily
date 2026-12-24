@@ -23,7 +23,13 @@ def create_family(db: Session, principal: Principal, name: str) -> tuple[Family,
     db.flush()
     member = UserRole(user_id=principal.user.id, family_id=family.id, role="admin")
     db.add(member)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Two requests of the same user passed the check above at the same moment:
+        # user_roles.user_id is the primary key, so only one of them can win.
+        db.rollback()
+        raise ConflictError("You are already in a family: leave it first") from None
     FAMILIES_CREATED.inc()
     events.publish("family_created", {
         "family_id": family.id, "name": family.name, "created_by": principal.user.id,
@@ -99,22 +105,38 @@ def change_role(db: Session, principal: Principal, user_id: UUID, role: str) -> 
     return target
 
 
+def detach_member(db: Session, target: UserRole, blocked: str) -> bool:
+    """Take a member out of the family, inside the caller's transaction (no commit).
+
+    Returns True if the family went with them (they were the last member).
+    `blocked` is the message when the only admin would leave others without an admin.
+    """
+    family_id = target.family_id
+    members = db.scalar(select(func.count()).select_from(UserRole).where(
+        UserRole.family_id == family_id))
+    if target.role == "admin" and members > 1 and _admin_count(db, family_id) == 1:
+        raise ConflictError(blocked)
+    family_deleted = members == 1  # the last person leaves: the family disappears
+    db.delete(target)
+    db.flush()  # the membership row goes first, whatever else is deleted after it
+    if family_deleted:
+        db.delete(db.get(Family, family_id))
+    return family_deleted
+
+
+def announce_left(family_id: UUID, user_id: UUID, family_deleted: bool) -> None:
+    events.publish("family_left", {
+        "family_id": family_id, "user_id": user_id, "family_deleted": family_deleted,
+    })
+
+
 def remove_member(db: Session, principal: Principal, user_id: UUID) -> None:
     """An admin removes anyone; anyone can remove themselves (leave)."""
     if user_id != principal.user.id and principal.membership.role != "admin":
         raise ForbiddenError("Only a family admin can remove other members")
     target = _target(db, principal, user_id)
     family_id = target.family_id
-    members = db.scalar(select(func.count()).select_from(UserRole).where(
-        UserRole.family_id == family_id))
-    if target.role == "admin" and members > 1 and _admin_count(db, family_id) == 1:
-        raise ConflictError("The only admin can't leave: promote someone else first")
-    family_deleted = members == 1  # the last person leaves: the family disappears
-    db.delete(target)
-    if family_deleted:
-        db.flush()
-        db.delete(db.get(Family, family_id))
+    family_deleted = detach_member(
+        db, target, "The only admin can't leave: promote someone else first")
     db.commit()
-    events.publish("family_left", {
-        "family_id": family_id, "user_id": user_id, "family_deleted": family_deleted,
-    })
+    announce_left(family_id, user_id, family_deleted)

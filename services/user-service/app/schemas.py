@@ -70,6 +70,13 @@ class PasswordChange(BaseModel):
     _pw = field_validator("new_password")(_check_password)
 
 
+class AccountDelete(BaseModel):
+    """Confirmation for DELETE /users/me. Needed for accounts that have a password;
+    an account that signs in only with OAuth has none, so the body can be left out."""
+
+    current_password: str | None = Field(None, max_length=200)
+
+
 class FamilyCreate(BaseModel):
     name: Name
 

@@ -12,6 +12,7 @@ Swagger UI (`/docs`) is the full reference. Identifiers are UUIDs. Protected end
 | GET | `/users/me` | token | profile, with `family_id` and `role` if in a family |
 | PATCH | `/users/me` | token | `full_name`, `telegram_id` (`null` unlinks) |
 | POST | `/users/me/password` | token | `{current_password, new_password}` → `204` |
+| DELETE | `/users/me` | token | delete your account: body `{current_password}` (not needed for OAuth-only accounts) → `204`. You leave your family first; the only admin of a family with other members must promote someone else (`409`) |
 | POST | `/families` | token | create a family, you become admin; answer has a **new token** |
 | POST | `/families/join` | token | `{code}` → join as member; answer has a **new token** |
 | GET | `/families/me` | member | the family with its members |
@@ -23,7 +24,7 @@ Swagger UI (`/docs`) is the full reference. Identifiers are UUIDs. Protected end
 
 ## Status codes
 
-`401` missing/invalid/expired token or wrong credentials · `403` not in a family / not an admin · `404` not found (also another family's member, unknown or used invite) · `409` email already registered, already in a family, last admin, Telegram id taken · `422` invalid data or OAuth `state` · `501` OAuth provider not configured · `502` the OAuth provider failed.
+`401` missing/invalid/expired token or wrong credentials (also a wrong password when deleting the account) · `403` not in a family / not an admin · `404` not found (also another family's member, unknown or used invite) · `409` email already registered, already in a family (also when two requests arrive at once), last admin, Telegram id taken · `422` invalid data or OAuth `state` · `501` OAuth provider not configured · `502` the OAuth provider failed.
 
 ## Typical flow
 

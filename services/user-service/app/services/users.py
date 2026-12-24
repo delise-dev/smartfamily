@@ -4,12 +4,15 @@ from sqlalchemy.orm import Session
 
 from app import events
 from app.dependencies import Principal
-from app.errors import ConflictError, UnauthorizedError
-from app.metrics import LOGINS, REGISTRATIONS
+from app.errors import BusinessRuleError, ConflictError, UnauthorizedError
+from app.metrics import ACCOUNTS_DELETED, LOGINS, REGISTRATIONS
 from app.models import User, UserRole
 from app.oauth import OAuthProfile
-from app.schemas import LoginRequest, PasswordChange, ProfileUpdate, RegisterRequest
+from app.schemas import (
+    AccountDelete, LoginRequest, PasswordChange, ProfileUpdate, RegisterRequest,
+)
 from app.security import DUMMY_HASH, create_access_token, hash_password, verify_password
+from app.services import families
 
 BAD_LOGIN = "Invalid email or password"
 
@@ -79,6 +82,40 @@ def change_password(db: Session, principal: Principal, data: PasswordChange) -> 
         raise UnauthorizedError("The current password is wrong")
     user.password_hash = hash_password(data.new_password)
     db.commit()
+
+
+def delete_account(db: Session, principal: Principal, data: AccountDelete | None) -> None:
+    """Delete the user's own account.
+
+    * An account with a password needs the password again (a stolen token alone is not enough).
+    * The user leaves their family first, by the same rules as leaving it normally: the only
+      admin of a family that has other members can't go, they promote someone first. The
+      last member takes the family with them.
+    * All of it is one transaction; events are sent only after it is committed.
+    """
+    user = principal.user
+    if user.password_hash:
+        if data is None or not data.current_password:
+            raise BusinessRuleError("current_password is required to delete the account")
+        if not verify_password(data.current_password, user.password_hash):
+            raise UnauthorizedError("The current password is wrong")
+
+    left = None
+    if principal.membership is not None:
+        family_id = principal.membership.family_id
+        family_deleted = families.detach_member(
+            db, principal.membership,
+            "You are the only admin of a family with other members: "
+            "promote someone else (or remove the others) first")
+        left = (family_id, family_deleted)
+
+    user_id = user.id
+    db.delete(user)
+    db.commit()
+    ACCOUNTS_DELETED.inc()
+    if left:
+        families.announce_left(left[0], user_id, left[1])
+    events.publish("user_deleted", {"user_id": user_id})
 
 
 def oauth_login(db: Session, provider: str, profile: OAuthProfile) -> User:

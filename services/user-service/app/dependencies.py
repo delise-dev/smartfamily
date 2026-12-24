@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, Header
+from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -30,13 +31,19 @@ class Principal:
         return self.membership.family_id if self.membership else None
 
 
+# Adds the "Authorize" button to Swagger UI. auto_error=False: without a token
+# FastAPI would choose the status itself, we want our own 401.
+bearer = HTTPBearer(auto_error=False, description="access_token from POST /auth/login")
+
+
 def get_principal(
-    db: DbSession, authorization: Annotated[str | None, Header()] = None
+    db: DbSession,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)] = None,
 ) -> Principal:
-    if not authorization or not authorization.lower().startswith("bearer "):
+    if credentials is None:
         raise UnauthorizedError("Missing bearer token")
     try:
-        claims = decode_access_token(authorization[7:].strip())
+        claims = decode_access_token(credentials.credentials.strip())
         user = db.get(User, claims["sub"])
     except (jwt.PyJWTError, ValueError):
         raise UnauthorizedError("Invalid or expired token") from None

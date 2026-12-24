@@ -144,3 +144,38 @@ def test_families_are_isolated(client, signup, family, member):
     assert client.patch(url, json={"role": "admin"}, headers=other.h).status_code == 404
     assert client.delete(url, headers=other.h).status_code == 404
     assert [m["user_id"] for m in client.get("/families/me/members", headers=other.h).json()] == [other.id]
+
+
+def test_two_simultaneous_create_family_requests_give_409_not_500(client, signup):
+    """The same user sends two POST /families at once: one wins, the other gets a clean 409."""
+    import threading
+    from uuid import UUID
+
+    from app.database import SessionLocal
+    from app.dependencies import Principal
+    from app.errors import ConflictError
+    from app.models import User, UserRole
+    from app.services import families
+
+    person = signup()
+    barrier, outcomes = threading.Barrier(2), []
+
+    def attempt(n):
+        with SessionLocal() as db:
+            user = db.get(User, UUID(person.id))
+            principal = Principal(user=user, membership=db.get(UserRole, user.id))
+            barrier.wait()  # both have seen "no family yet" before either one saves
+            try:
+                families.create_family(db, principal, f"Family {n}")
+                outcomes.append("created")
+            except ConflictError:
+                outcomes.append("conflict")
+
+    threads = [threading.Thread(target=attempt, args=(n,)) for n in range(2)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+
+    assert sorted(outcomes) == ["conflict", "created"]
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM families")).scalar_one() == 1
+        assert conn.execute(text("SELECT count(*) FROM user_roles")).scalar_one() == 1

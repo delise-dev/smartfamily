@@ -58,3 +58,88 @@ def test_oauth_only_account_has_no_password_to_change_or_log_in_with(client, sig
     body = {"current_password": PASSWORD, "new_password": "a brand new password"}
     assert client.post("/users/me/password", json=body, headers=person.h).status_code == 409
     assert client.post("/auth/login", json={"email": person.email, "password": PASSWORD}).status_code == 401
+
+
+# --- DELETE /users/me --------------------------------------------------------
+
+def delete_me(client, person, password=PASSWORD):
+    body = None if password is None else {"current_password": password}
+    return client.request("DELETE", "/users/me", json=body, headers=person.h)
+
+
+def count(table):
+    with engine.connect() as conn:
+        return conn.execute(text(f"SELECT count(*) FROM {table}")).scalar_one()
+
+
+def test_delete_account_without_a_family(client, signup, published):
+    person = signup()
+    assert delete_me(client, person).status_code == 204
+    assert client.get("/users/me", headers=person.h).status_code == 401  # the old token is dead
+    login = client.post("/auth/login", json={"email": person.email, "password": PASSWORD})
+    assert login.status_code == 401
+    assert count("users") == 0
+    assert [n for n, _ in published] == ["user_created", "user_deleted"]
+    assert str(published[-1][1]["user_id"]) == person.id
+
+
+def test_the_email_can_be_registered_again_after_deletion(client, signup):
+    person = signup()
+    delete_me(client, person)
+    again = client.post("/auth/register", json={
+        "email": person.email, "password": PASSWORD, "full_name": "Again"})
+    assert again.status_code == 201
+
+
+def test_delete_needs_the_password(client, signup):
+    person = signup()
+    assert delete_me(client, person, password=None).status_code == 422
+    assert delete_me(client, person, password="wrong password").status_code == 401
+    assert count("users") == 1  # nothing was deleted
+    assert client.get("/users/me", headers=person.h).status_code == 200
+
+
+def test_oauth_only_account_is_deleted_without_a_password(client, signup):
+    person = signup()
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE users SET password_hash = NULL"))
+    assert delete_me(client, person, password=None).status_code == 204
+    assert count("users") == 0
+
+
+def test_a_member_deleting_the_account_leaves_the_family(client, family, member, published):
+    admin, _ = family
+    assert delete_me(client, member).status_code == 204
+    members = client.get("/families/me/members", headers=admin.h).json()
+    assert [m["user_id"] for m in members] == [admin.id]
+    assert [n for n, _ in published][-2:] == ["family_left", "user_deleted"]
+    left = published[-2][1]
+    assert str(left["user_id"]) == member.id and left["family_deleted"] is False
+
+
+def test_the_only_admin_cannot_delete_while_others_remain(client, family, member, published):
+    admin, _ = family
+    before = len(published)
+    assert delete_me(client, admin).status_code == 409
+    assert count("users") == 2 and count("user_roles") == 2  # all or nothing
+    assert len(published) == before  # no events for a refused request
+
+
+def test_an_admin_can_delete_after_promoting_someone(client, family, member):
+    admin, _ = family
+    client.patch(f"/families/me/members/{member.id}", json={"role": "admin"}, headers=admin.h)
+    assert delete_me(client, admin).status_code == 204
+    me = client.get("/users/me", headers=member.h).json()
+    assert me["role"] == "admin" and me["family_id"]  # the family lives on
+
+
+def test_the_last_person_deleting_the_account_removes_the_family(client, signup, published):
+    person = signup()
+    person.use(client.post("/families", json={"name": "Solo"}, headers=person.h))
+    assert delete_me(client, person).status_code == 204
+    assert count("families") == 0 and count("user_roles") == 0 and count("users") == 0
+    assert published[-2][0] == "family_left" and published[-2][1]["family_deleted"] is True
+
+
+def test_delete_requires_a_token(client):
+    assert client.request("DELETE", "/users/me").status_code == 401
